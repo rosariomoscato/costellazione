@@ -5,7 +5,7 @@
 
 ## Fase corrente
 
-**Giorno zero in corso** (iniziato il 19/12/2026 dopo il via di Ros).
+**Giorno zero: scheletro del plugin scritto e validato. Restano le prove dal vivo delle incognite A e B (da fare con Ros davanti al PC) e una decisione sull'incognita C.**
 
 ## Regola di lavoro sul consumo (datami da Ros il 19/12/2026)
 
@@ -25,6 +25,13 @@
 | 19/12/2026 | Verifica dei domini | liberi `.ai`, `.io`, `.dev`, `.software`, `.pro`, `.legal`; occupati `.it`, `.com`, `.app`, `.eu` |
 | 19/12/2026 | Decisioni: nome, licenza Apache 2.0, open core, verticali, GitHub | confermate da Ros |
 | 19/12/2026 | Piano e registro scritti | questo documento |
+| 19/12/2026 | 0.1 Repository | `github.com/rosariomoscato/costellazione`, pubblico, Apache 2.0, commit `2acd5cc` |
+| 19/12/2026 | 0.2 Scheletro del plugin | `plugin.yaml`, strumento `costellazione_stato`, backend con tre rotte, scheda della dashboard. `hermes plugins doctor --ci` ok; `hermes plugins validate` **passed** (commit `f150df0`) |
+| 19/12/2026 | 0.3 Incognita A (modello di Hermes) | **risolta sulla documentazione ufficiale**: `ctx.llm.complete(...)` usa provider e modello dell'utente, senza chiavi. Limite: nessuno streaming, risposta in un pezzo. Prova dal vivo: rotta `/chiedi` già scritta, da esercitare nella scheda |
+| 19/12/2026 | 0.4 Incognita B (pagina nella scheda) | contratto misurato: script che registra una pagina React con `window.__HERMES_PLUGINS__.register`, SDK dell'host per le chiamate (`SDK.fetchJSON`, autenticazione gestita), backend che può servire HTML. Prova dal vivo da fare |
+| 19/12/2026 | 0.5 Incognita C (QMD) | misurato: QMD 2.9 richiede **Node 22 o superiore**; Hermes non porta Node; il catalogo vieta di includere binari. Decisione aperta |
+| 19/12/2026 | Git: il push si fermava in attesa del gestore credenziali | corretto nel repository con le credenziali di `gh` (push in 3 s) |
+| 19/12/2026 | Catena di riserva di Hermes | DeepSeek 4.1 Flash resta primo (voluto da Ros), poi Gemini sul gateway; regola d'uso qui sotto |
 
 ## Decisioni prese
 
@@ -34,20 +41,19 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Subito
 
+- [x] Ros: dare il via al giorno zero (19/12)
 - [ ] Ros: comprare `costellazione.ai` e `costellazione.legal`
 - [ ] Ros: decidere se incaricare il consulente per il marchio
-- [ ] Ros: dare il via al giorno zero
 
-### Giorno zero
+### Prossima sessione: prove dal vivo del giorno zero
 
-- [ ] 0.1 repository con licenza e README
-- [ ] 0.2 plugin vuoto con scheda, strumento e backend
-- [ ] 0.3 incognita A: modello di Hermes per la chat
-- [ ] 0.4 incognita B: costellazione nella scheda dashboard
-- [ ] 0.5 incognita C: QMD come dipendenza
-- [ ] 0.6 relazione dello spike e decisione go
+- [ ] attivare il plugin nel profilo di Ros (o in un profilo di prova) e aprire la scheda "Costellazione"
+- [ ] 0.3 dal vivo: `/chiedi` risponde con il modello di Hermes, senza chiavi; misurare il tempo
+- [ ] 0.4 dal vivo: la pagina servita dal backend compare nella scheda (autenticazione della dashboard nelle due modalità)
+- [ ] decidere l'incognita C: QMD con Node 22 installato dall'utente, oppure motore di embedding in puro Python (nessun Node) per il prodotto
+- [ ] 0.6 relazione finale del giorno zero e via alla Fase 1
 
-### Dopo
+### Fasi successive
 
 - [ ] Fase 1: nucleo
 - [ ] Fase 2: plugin
@@ -57,8 +63,18 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ## In attesa di Ros
 
-- Via al giorno zero.
+- Una sessione davanti al PC per le prove dal vivo (attivare il plugin, vedere la scheda).
 - Esito dei domini.
+- La decisione sull'incognita C (vedi sotto).
+
+## Incognita C: la decisione da prendere
+
+| Strada | Vantaggi | Costi |
+|---|---|---|
+| **QMD** (come oggi), con Node 22 installato dall'utente | stesso motore provato sul second brain di Ros, ricerca ibrida e reranking già misurati | chiedere a chi installa di mettere Node 22 (su Debian e Ubuntu `apt` ne dà uno più vecchio); un passo in più e una fonte di guasti |
+| **Motore di embedding in puro Python** (per esempio `fastembed`, modelli ONNX scaricati al primo avvio) | nessun Node: installazione in un comando solo; adatto al catalogo | da scrivere: indicizzazione, ricerca ibrida e reranking vanno ricostruiti; qualità da misurare contro QMD |
+
+Proposta: misurare nella prima metà della Fase 1 con le 13 domande già usate, e decidere con i numeri.
 
 ## Note
 
