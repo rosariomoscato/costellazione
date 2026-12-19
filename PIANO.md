@@ -17,6 +17,8 @@
 | Distribuzione | repository GitHub, poi catalogo curato di Hermes | il catalogo chiede sorgente leggibile (regola 17): Apache 2.0 va bene |
 | Domini | `costellazione.ai` (principale) e `costellazione.legal` (verticale) | liberi il 19/12/2026; li registra Ros |
 | Marchio | ricerca completa del consulente, poi deposito EUIPO classi 9 e 42 (900 €) | lo screening automatico è fatto e favorevole; serve l'parere di un professionista |
+| **Motore di ricerca del prodotto** | **QMD completo**: embedding + ricerca lessicale + espansione nativa della query + **reranking**; agli utenti si consiglia una macchina con **GPU** | decisione di Ros del 19/12/2026. Il reranking migliora i primi risultati, che sono quelli che la chat legge, e diventa indispensabile sui corpus grandi dei verticali. Su CPU resta possibile ma lento: per i corpus piccoli basta, per quelli professionali no |
+| **Il second brain di Ros** | resta **senza reranking** finché resta piccolo (74 articoli) | sua decisione del 19/12/2026: va bene così; il reranker (Qwen3-Reranker-0.6B) è configurato in QMD ma non scaricato |
 
 ## 2. Cosa diventa il materiale che esiste
 

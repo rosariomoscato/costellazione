@@ -24,6 +24,12 @@
 
 Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non si vede nella barra laterale di Ros (probabilmente nel menu di overflow): da sistemare nella Fase 2 (posizione, o voce sempre visibile). Repository: `ff72c39` (backend), `ff33826` (scheda firmata). Plugin installato nel profilo di Ros e attivo.
 
+### Decisione sul motore di ricerca (19/12/2026, sera)
+
+- **Il prodotto avra' QMD completo**: embedding + BM25 + espansione nativa della query + **reranking**. Agli utenti si consiglia una macchina con **GPU**; su CPU funziona ma lento sui corpus grandi.
+- **Il second brain di Ros resta com'e'**, senza reranking, finche' resta piccolo (74 articoli): la sua richiesta esplicita. Il reranker di QMD (Qwen3-Reranker-0.6B) e' configurato ma non scaricato; il servizio chiama con `rerank: False`.
+- Conseguenza per l'incognita C: la strada "motore di embedding in puro Python" resta possibile solo se offre anche un reranker (per esempio un cross-encoder ONNX via fastembed), altrimenti viola questa decisione.
+
 ## Regola di lavoro sul consumo (datami da Ros il 19/12/2026)
 
 - Il lavoro si fa con **GLM**. Il monitor avvisa a 80, 90 e 95% (`monitora_glm.py`, ogni 5 minuti).
