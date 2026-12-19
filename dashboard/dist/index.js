@@ -19,9 +19,14 @@
     const [domanda, setDomanda] = hooks.useState("");
     const [risposta, setRisposta] = hooks.useState(null);
     const [attesa, setAttesa] = hooks.useState(false);
+    const [html, setHtml] = hooks.useState("");
 
     hooks.useEffect(function () {
       api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
+      // La pagina incorporata la chiede l'interfaccia madre, che e' firmata: un iframe che la
+      // chiedesse da solo non porta il gettone di sessione e riceverebbe "Unauthorized".
+      SDK.authedFetch(BASE + "/app").then(function (r) { return r.text(); }).then(setHtml)
+        .catch(function (e) { setHtml("<p style='padding:12px;color:#f88'>Pagina non caricata: " + String(e) + "</p>"); });
     }, []);
 
     function chiedi() {
@@ -72,8 +77,9 @@
         React.createElement("div", { style: etichetta }, "Pagina servita dal backend, dentro la scheda (incognita B)"),
         React.createElement("iframe", {
           title: "Costellazione",
-          src: BASE + "/app",
-          style: { width: "100%", height: "300px", border: "0", borderRadius: "8px", marginTop: "8px" },
+          srcDoc: html || "<p style='padding:12px;font:14px system-ui;color:#8f9cc4'>Carico la pagina…</p>",
+          sandbox: "allow-scripts allow-same-origin",
+          style: { width: "100%", height: "300px", border: "0", borderRadius: "8px", marginTop: "8px", background: "#070b18" },
         })));
   }
 
