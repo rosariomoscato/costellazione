@@ -76,7 +76,7 @@
           React.createElement("div", { style: etichetta }, "Stato del backend"),
           React.createElement("pre", { style: codice }, errore ? "Errore: " + errore : stato ? JSON.stringify(stato, null, 2) : "…")),
         React.createElement("section", { style: riquadro },
-          React.createElement("div", { style: etichetta }, "Modello di Hermes senza chiavi (incognita A)"),
+          React.createElement("div", { style: etichetta }, "Chiedi al Second Brain (citazioni, modello di Hermes)"),
           React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
             React.createElement("input", {
               value: domanda,
@@ -86,7 +86,14 @@
               onKeyDown: function (e) { if (e.key === "Enter") chiedi(); },
             }),
             React.createElement("button", { onClick: chiedi, disabled: attesa, style: { padding: "7px 12px", borderRadius: "7px" } }, attesa ? "…" : "Chiedi")),
-          React.createElement("pre", { style: codice }, risposta ? JSON.stringify(risposta, null, 2) : ""))),
+          React.createElement("div", { style: codice }, risposta ? (risposta.ok
+            ? React.createElement("div", null,
+                React.createElement("div", { style: { whiteSpace: "pre-wrap" } }, risposta.risposta),
+                (risposta.fonti || []).length ? React.createElement("ol", { style: { margin: "8px 0 0", padding: "0 0 0 18px", fontSize: "12px" } },
+                  risposta.fonti.map(function (f) { return React.createElement("li", { key: f.n }, f.titolo + (f.id ? "  (" + f.id + ")" : "")); })) : null,
+                React.createElement("div", { style: { marginTop: "8px", fontSize: "12px", color: "var(--ui-text-tertiary, #8f9cc4)" } },
+                  [risposta.modello, risposta.provider].filter(Boolean).join(" · ") + (risposta.tempo_recupero ? " · recupero " + risposta.tempo_recupero + " s" : "")))
+            : React.createElement("div", { style: { color: "#f88" } }, "Errore: " + risposta.errore)) : null))),
       React.createElement("section", { style: Object.assign({}, riquadro, { marginTop: "14px" }) },
         React.createElement("div", { style: etichetta }, "Ricerca semantica con il nucleo di Costellazione"),
         React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },

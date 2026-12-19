@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
-sys.path.insert(0, str(QUI.parent))
+sys.path.insert(0, str(QUI.parent / "lib"))
 
 import costellazione_core as nucleo  # noqa: E402
 

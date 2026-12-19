@@ -182,6 +182,11 @@ class Api:
         self.eventi = deque(maxlen=40)
         self._titoli = (None, "")
         self._credito = (0.0, None)
+        # Strategia per parlare con il modello. None = comportamento storico: gateway configurato
+        # via .env (SB_*_BASE_URL, SB_*_MODEL, chiave). Altrimenti un oggetto con il metodo
+        # completa(messaggi, max_tokens, json_mode=False) -> (testo, info): per esempio il modello
+        # di Hermes nel plugin, o un modello locale.
+        self.cliente = None
         self.ricorda("avvio del servizio")
 
     # ----- diagnostica e segreti -----
@@ -319,10 +324,10 @@ class Api:
         I modelli si provano nell'ordine di SB_RICERCA_MODEL (separati da virgole): il piano gratuito
         del gateway limita openai/gpt-5-nano a 5 richieste al minuto, oltre si passa al successivo.
         """
-        chiave = self.chiave_ricerca()
-        if not chiave:
+        chiave = self.chiave_ricerca() or ""
+        if not chiave and self.cliente is None:
             raise ErroreApi("chiave_mancante", "costruttore di query senza chiave")
-        modelli = [x.strip() for x in self.opzione("SB_RICERCA_MODEL").split(",") if x.strip()]
+        modelli = [x.strip() for x in self.opzione("SB_RICERCA_MODEL").split(",") if x.strip()] or [None]
         con_hyde = self.valore("SB_RICERCA_HYDE", "0") == "1"
         intestazioni = {"Authorization": "Bearer " + chiave}
         url = self.opzione("SB_RICERCA_BASE_URL").rstrip("/") + "/chat/completions"
@@ -340,12 +345,23 @@ class Api:
                 "response_format": {"type": "json_object"},
             }
             try:
-                risposta = self._chiama_modello(url, corpo, intestazioni)
+                if self.cliente is not None:
+                    contenuto, info = self.cliente.completa(messaggi, 360 if con_hyde else 200, json_mode=True)
+                else:
+                    risposta = self._chiama_modello(url, corpo, intestazioni)
+                    contenuto = ((risposta.get("choices") or [{}])[0].get("message") or {}).get("content")
+                    uso = risposta.get("usage") or {}
+                    info = {
+                        "modello": modello,
+                        "fornitore": urlsplit(url).netloc,
+                        "token_in": uso.get("prompt_tokens"),
+                        "token_out": uso.get("completion_tokens"),
+                        "costo": uso.get("cost"),
+                    }
             except ErroreApi as e:
                 errori.append(f"{modello}: {e.messaggio}")
                 continue
-            scelta = (risposta.get("choices") or [{}])[0]
-            diz = estrai_json((scelta.get("message") or {}).get("content"))
+            diz = estrai_json(contenuto)
             if diz is None:
                 errori.append(f"{modello}: nessun JSON nella risposta")
                 continue
@@ -360,14 +376,6 @@ class Api:
                 continue
             if not con_hyde:
                 sottoquery["hyde"] = ""
-            uso = risposta.get("usage") or {}
-            info = {
-                "modello": modello,
-                "fornitore": urlsplit(url).netloc,
-                "token_in": uso.get("prompt_tokens"),
-                "token_out": uso.get("completion_tokens"),
-                "costo": uso.get("cost"),
-            }
             return sottoquery, info
         raise ErroreApi("costruttore_irraggiungibile", " | ".join(errori)[:300] or "nessun modello configurato")
 
@@ -535,8 +543,15 @@ class Api:
         ogni modello, e quando risponde 429 si passa al successivo senza interrompere la risposta.
         """
         chiave = self.chiave_ricerca()
-        if not chiave:
+        if not chiave and self.cliente is None:
             raise ErroreApi("chiave_mancante", "la chat ha bisogno della chiave del gateway nel file .env")
+        if self.cliente is not None:
+            # Nessun flusso dal cliente del modello: la risposta arriva in un pezzo.
+            testo, info = self.cliente.completa(messaggi, max_token)
+            yield ("pezzo", testo)
+            yield ("fine", {"modello": info.get("modello"), "costo": info.get("costo"),
+                            "token_in": info.get("token_in"), "token_out": info.get("token_out")})
+            return
         url = self.opzione("SB_CHIEDI_BASE_URL").rstrip("/") + "/chat/completions"
         modelli = [x.strip() for x in self.opzione("SB_CHIEDI_MODEL").split(",") if x.strip()]
         errori = []

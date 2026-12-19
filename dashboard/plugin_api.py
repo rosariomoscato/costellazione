@@ -42,44 +42,42 @@ def stato():
     return {"ok": True, "versione": VERSIONE, "fase": "giorno zero", "modello_host": _ctx() is not None}
 
 
-MESSAGGI = lambda domanda: [  # noqa: E731
-    {"role": "system", "content": "Rispondi in italiano, in due frasi al massimo."},
-    {"role": "user", "content": domanda},
-]
-
-
 @router.post("/chiedi")
 def chiedi(d: Domanda):
-    """Una domanda al modello configurato in Hermes, senza chiavi nostre. Due strade, stesso motore:
-    ctx.llm quando il plugin e' caricato nello stesso processo; altrimenti (host isolato, dove il file
-    API viene importato da solo) il motore ausiliario di Hermes, che e' cio' che ctx.llm usa sotto il cofano."""
-    ctx = _ctx()
+    """La chat del second brain dentro il plugin: recupero con il nucleo (stesso della costellazione),
+    risposta con citazioni [n] dal modello di Hermes, e le fonti restituite insieme alla risposta."""
     try:
-        if ctx is not None and getattr(ctx, "llm", None) is not None:
-            r = ctx.llm.complete(messages=MESSAGGI(d.domanda), max_tokens=200, purpose="costellazione.chiedi")
-            return {"ok": True, "via": "ctx.llm", "risposta": getattr(r, "text", ""),
-                    "modello": getattr(r, "model", None), "provider": getattr(r, "provider", None)}
-        from agent.auxiliary_client import call_llm
-
-        percorso: dict = {}
-        r = call_llm(task=None, messages=MESSAGGI(d.domanda), temperature=0.3, max_tokens=200,
-                     timeout=90, route_info=percorso)
-        scelte = getattr(r, "choices", None)
-        testo = getattr(getattr(scelte[0], "message", None), "content", None) if scelte else None
-        return {"ok": True, "via": "auxiliary_client", "risposta": testo,
-                "modello": getattr(r, "model", None) or percorso.get("model"), "provider": percorso.get("provider")}
+        api = _api_nucleo()
+        domanda = d.domanda.strip()[:300]
+        prepara = api.prepara_chat(domanda)
+        if not prepara["passaggi"]:
+            return {"ok": True, "risposta": "La knowledge base non copre questa domanda.", "fonti": [],
+                    "modello": None, "provider": None, "tempo_recupero": prepara["tempo_recupero"]}
+        testo, info = api.cliente.completa(api.messaggi_chat(domanda, prepara["passaggi"]),
+                                           int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900))
+        return {
+            "ok": True,
+            "risposta": testo,
+            "fonti": [{"n": p["n"], "titolo": p["titolo"], "id": p["id"], "percorso": p["percorso"]} for p in prepara["passaggi"]],
+            "modello": info.get("modello"),
+            "provider": info.get("provider"),
+            "tempo_recupero": prepara["tempo_recupero"],
+        }
     except Exception as e:  # mai un traceback verso il browser
-        return {"ok": False, "errore": f"chiamata al modello fallita: {type(e).__name__}: {e}"[:300]}
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
 
 
 _NUCLEO_API = None
 
 
 def _nucleo():
-    """Il nucleo (costellazione_core) sta accanto a questo file, nella radice del plugin."""
-    radice_plugin = str(QUI.parent)
-    if radice_plugin not in sys.path:
-        sys.path.insert(0, radice_plugin)
+    """Il nucleo (costellazione_core) sta in ``lib/``, accanto a questo file.
+
+    In percorso si mette **solo** ``lib/``: la radice del plugin contiene ``tools.py``, che messa in
+    ``sys.path`` oscurerebbe il pacchetto ``tools`` di Hermes e romperebbe i suoi import."""
+    radice_lib = str(QUI.parent / "lib")
+    if radice_lib not in sys.path:
+        sys.path.insert(0, radice_lib)
     import costellazione_core
 
     return costellazione_core
@@ -93,6 +91,9 @@ def _api_nucleo():
         casa_hermes = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
         radice = Path(os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
         _NUCLEO_API = _nucleo().Api(radice, casa_hermes / ".env")
+        from costellazione_core.clienti import ClienteHermes
+
+        _NUCLEO_API.cliente = ClienteHermes()      # costruttore di query e chat: il modello di Hermes
     return _NUCLEO_API
 
 
