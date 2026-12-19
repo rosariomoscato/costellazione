@@ -12,7 +12,7 @@
 - [ ] Configurazione esplicita al posto delle variabili d'ambiente (cartella delle note scelta dall'utente, modello, indirizzo di QMD)
 - [ ] Pacchetto installabile (`pyproject.toml`, versione 0.1.0) e README aggiornato
 - [ ] Test della chat, parte C: eseguirlo dentro l'host del plugin (dal terminale il motore ausiliario di Hermes non trova il suo ambiente)
-- [ ] **Latenza**: dentro il plugin il recupero mette 34 s (contro 6-7 del servizio) perche' il costruttore di query parla con GLM: va instradato su un modello ausiliario rapido o locale (primo punto della Fase 2)
+- [ ] **Latenza da tenere d'occhio, non un incendio**: dentro il plugin il recupero ha messo 34,5 s alla prima chiamata dell'istanza di prova (avvio a freddo del modello in un processo nuovo), ma **8,63 s** misurati da Ros nella sua dashboard (19/12 sera). Il costruttore di query via GLM resta piu' lento del modello economico del servizio: da misurare su piu' domande prima di decidere se instradarlo su un modello ausiliario rapido.
 
 ### Relazione finale del giorno zero
 
