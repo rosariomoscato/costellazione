@@ -63,9 +63,13 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ## In attesa di Ros
 
-- Una sessione davanti al PC per le prove dal vivo (attivare il plugin, vedere la scheda).
+- **Scheda non visibile nella dashboard** (13:33, diagnosi sospesa per soglia GLM). Accertato: plugin installato dal GitHub (`HERMES_HOME\plugins\costellazione`, sorgente `git`) e attivato; backend montato (` Mounted plugin API routes: /api/plugins/costellazione/`); la funzione di scoperta `_discover_dashboard_plugins()`, eseguita con il Python di Hermes, **trova** `costellazione` (user, tab `/costellazione` dopo `skills`, entry, css, `has_api`); stato di runtime `enabled`, consenso non trattenuto, nessun motivo di salto del mount. I profili non c'entrano (`profiles/default` non esiste). Resta da vedere cosa restituisce all'interfaccia `/api/dashboard/plugins` (vuole una sessione: i link sono a uso unico e solo da terminale; senza sessione ogni rotta, anche inesistente, risponde 401). Ipotesi residue: filtro dell'interfaccia, icona `Sparkles`, cache. Prossima mossa: ispezionare nel bundle il consumo di `/api/dashboard/plugins`, oppure provare icona `Star` e posizione `end`.
 - Esito dei domini.
 - La decisione sull'incognita C (vedi sotto).
+
+## Nota tecnica utile
+
+- Il Python con cui girano gateway e dashboard: `installs\55d3096cc2b8663d\environments\48282f5529ef4fb6aa370651d0e4a282\venv\Scripts\python.exe` (ha fastapi, ruamel). Le sonde: `cache\scratch\sonda_schede.py`, `sonda_schede2.py`.
 
 ## Incognita C: la decisione da prendere
 
