@@ -5,7 +5,17 @@
 
 ## Fase corrente
 
-**Giorno zero: scheletro del plugin scritto e validato. Restano le prove dal vivo delle incognite A e B (da fare con Ros davanti al PC) e una decisione sull'incognita C.**
+**Giorno zero CHIUSO (19/12/2026, 16:26). Prossima: Fase 1 (nucleo), con il via di Ros e la decisione sull'incognita C.**
+
+### Relazione finale del giorno zero
+
+| Incognita | Esito | Prova |
+|---|---|---|
+| A: la chat usa il modello di Hermes, senza chiavi | **chiusa** | `/chiedi` risponde `glm-5.4` / `zai` in 19-26 s, dal server e nel browser di Ros. Con l'isolamento `host` il backend non ha `ctx`: chiama `agent.auxiliary_client.call_llm` direttamente |
+| B: la pagina sta dentro la scheda | **chiusa** | l'interfaccia madre scarica la pagina con `SDK.authedFetch` e la mette in un iframe con `srcDoc`; un iframe che chiedeva da solo riceveva "Unauthorized". Ros ha visto le stelle |
+| C: QMD come dipendenza | **misurata, da decidere** | QMD 2.9 vuole Node 22; Hermes non lo porta; il catalogo vieta binari |
+
+Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non si vede nella barra laterale di Ros (probabilmente nel menu di overflow): da sistemare nella Fase 2 (posizione, o voce sempre visibile). Repository: `ff72c39` (backend), `ff33826` (scheda firmata). Plugin installato nel profilo di Ros e attivo.
 
 ## Regola di lavoro sul consumo (datami da Ros il 19/12/2026)
 
