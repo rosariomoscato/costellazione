@@ -1,0 +1,8 @@
+/* Costellazione: stili della scheda (il piu' possibile con le variabili del tema dell'host). */
+.costellazione {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  font-size: 14px;
+}

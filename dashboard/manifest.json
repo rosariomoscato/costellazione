@@ -1,0 +1,11 @@
+{
+  "name": "costellazione",
+  "label": "Costellazione",
+  "description": "Il tuo Second Brain per documenti e note: ricerca semantica, mappa a costellazione, chat con citazioni.",
+  "icon": "Sparkles",
+  "version": "0.0.1",
+  "tab": { "path": "/costellazione", "position": "after:skills" },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}

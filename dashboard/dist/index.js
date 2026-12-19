@@ -1,0 +1,81 @@
+/* Costellazione: scheda della dashboard di Hermes (giorno zero).
+   Contratto dell'host: uno script che registra una pagina React con
+   window.__HERMES_PLUGINS__.register(<nome>, Pagina) usando l'SDK dell'host. */
+(function () {
+  const SDK = window.__HERMES_PLUGIN_SDK__;
+  if (!SDK || !window.__HERMES_PLUGINS__) return;
+  const React = SDK.React;
+  const hooks = SDK.hooks;
+  const BASE = "/api/plugins/costellazione";
+
+  function api(path, options) {
+    // fetchJSON dell'SDK: gestisce l'autenticazione in entrambe le modalita' della dashboard
+    return SDK.fetchJSON(BASE + path, options);
+  }
+
+  function CostellazionePage() {
+    const [stato, setStato] = hooks.useState(null);
+    const [errore, setErrore] = hooks.useState(null);
+    const [domanda, setDomanda] = hooks.useState("");
+    const [risposta, setRisposta] = hooks.useState(null);
+    const [attesa, setAttesa] = hooks.useState(false);
+
+    hooks.useEffect(function () {
+      api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
+    }, []);
+
+    function chiedi() {
+      const testo = domanda.trim();
+      if (!testo) return;
+      setAttesa(true);
+      setRisposta(null);
+      api("/chiedi", {
+        method: "POST",
+        body: JSON.stringify({ domanda: testo }),
+      })
+        .then(setRisposta)
+        .catch(function (e) { setRisposta({ ok: false, errore: String(e) }); })
+        .finally(function () { setAttesa(false); });
+    }
+
+    const griglia = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginTop: "14px" };
+    const riquadro = {
+      border: "1px solid var(--ui-stroke-secondary, #2a3350)",
+      borderRadius: "10px",
+      padding: "14px",
+      background: "var(--ui-bg-secondary, transparent)",
+    };
+    const etichetta = { fontSize: "12px", textTransform: "uppercase", letterSpacing: ".06em", color: "var(--ui-text-tertiary, #8f9cc4)" };
+    const codice = { fontSize: "13px", overflowX: "auto", whiteSpace: "pre-wrap" };
+
+    return React.createElement("div", { style: { padding: "18px", fontSize: "14px" } },
+      React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } }, "Costellazione"),
+      React.createElement("p", { style: { margin: "0 0 14px", color: "var(--ui-text-secondary, #aab4d8)" } },
+        "Il tuo Second Brain per documenti e note. Scheletro del giorno zero."),
+      React.createElement("div", { style: griglia },
+        React.createElement("section", { style: riquadro },
+          React.createElement("div", { style: etichetta }, "Stato del backend"),
+          React.createElement("pre", { style: codice }, errore ? "Errore: " + errore : stato ? JSON.stringify(stato, null, 2) : "…")),
+        React.createElement("section", { style: riquadro },
+          React.createElement("div", { style: etichetta }, "Modello di Hermes senza chiavi (incognita A)"),
+          React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
+            React.createElement("input", {
+              value: domanda,
+              placeholder: "Fammi una domanda",
+              style: { flex: "1", padding: "7px 9px", borderRadius: "7px", border: "1px solid var(--ui-stroke-secondary, #2a3350)", background: "transparent", color: "inherit" },
+              onChange: function (e) { setDomanda(e.target.value); },
+              onKeyDown: function (e) { if (e.key === "Enter") chiedi(); },
+            }),
+            React.createElement("button", { onClick: chiedi, disabled: attesa, style: { padding: "7px 12px", borderRadius: "7px" } }, attesa ? "…" : "Chiedi")),
+          React.createElement("pre", { style: codice }, risposta ? JSON.stringify(risposta, null, 2) : ""))),
+      React.createElement("section", { style: Object.assign({}, riquadro, { marginTop: "14px" }) },
+        React.createElement("div", { style: etichetta }, "Pagina servita dal backend, dentro la scheda (incognita B)"),
+        React.createElement("iframe", {
+          title: "Costellazione",
+          src: BASE + "/app",
+          style: { width: "100%", height: "300px", border: "0", borderRadius: "8px", marginTop: "8px" },
+        })));
+  }
+
+  window.__HERMES_PLUGINS__.register("costellazione", CostellazionePage);
+})();

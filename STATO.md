@@ -5,7 +5,15 @@
 
 ## Fase corrente
 
-**Prima del giorno zero**: piano approvato da Ros, in attesa del via.
+**Giorno zero in corso** (iniziato il 19/12/2026 dopo il via di Ros).
+
+## Regola di lavoro sul consumo (datami da Ros il 19/12/2026)
+
+- Il lavoro si fa con **GLM**. Il monitor avvisa a 80, 90 e 95% (`monitora_glm.py`, ogni 5 minuti).
+- **Quando GLM raggiunge la soglia, ci si ferma**: si chiude il passo in corso, si aggiorna questo registro e si
+  aspetta il reset di Ros. Non si apre nessun passo nuovo.
+- **DeepSeek 4.1 Flash** (primo nella catena di riserva di Hermes) per questo progetto serve **solo a completare
+  l'attività già in corso** quando GLM si esaurisce; poi ci si ferma. Mai iniziare un passo nuovo su DeepSeek.
 
 ## Fatto
 
