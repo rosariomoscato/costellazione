@@ -1,0 +1,122 @@
+# Costellazione: piano di prodotto
+
+> Il secondo cervello di chi lavora con documenti e note, come plugin di Hermes.
+> Questo è il piano di riferimento. Il registro di ciò che è fatto e di ciò che resta è in `STATO.md`.
+> Aggiornato il 19 dicembre 2026.
+
+## 1. Le decisioni già prese
+
+| Argomento | Decisione | Perché |
+|---|---|---|
+| Nome | **Costellazione**; "Second Brain" resta nella descrizione («il tuo Second Brain per i documenti») | "Second Brain" è generico, contestato (Forte Labs) e affollato; "Costellazione" è libero per il software in Europa (EUIPO) ed è già il nome della mappa |
+| Licenza | **Apache 2.0** per il nucleo; licenza commerciale per i pacchetti a pagamento | concessione brevetti, marchio non concesso, obbligo di dichiarare le modifiche |
+| Modello | **open core**: base gratis, verticali a pagamento | adozione nel catalogo di Hermes + ricavi dai verticali e dal supporto |
+| Verticali | **Legale**, poi **Commercialista** | caricamento PDF, Word, scansioni (OCR), citazioni con numero di pagina, archivi separati per cliente o fascicolo |
+| Codice | GitHub `rosariomoscato/costellazione`, pubblico | `hermes plugins install rosariomoscato/costellazione` |
+| Utente iniziale | chi usa Hermes e ha note in Markdown | è ciò che il prodotto sa fare già oggi |
+| Distribuzione | repository GitHub, poi catalogo curato di Hermes | il catalogo chiede sorgente leggibile (regola 17): Apache 2.0 va bene |
+| Domini | `costellazione.ai` (principale) e `costellazione.legal` (verticale) | liberi il 19/12/2026; li registra Ros |
+| Marchio | ricerca completa del consulente, poi deposito EUIPO classi 9 e 42 (900 €) | lo screening automatico è fatto e favorevole; serve l'parere di un professionista |
+
+## 2. Cosa diventa il materiale che esiste
+
+| Oggi | Nel prodotto |
+|---|---|
+| `serve_static.py` (servizio, ricerca, chat) | pacchetto `costellazione-core`: ricerca, chat con citazioni, API |
+| `costellazione.html` (mappa, chat) | scheda della dashboard di Hermes e pagina dell'app Desktop |
+| QMD (motore di ricerca locale) | dipendenza che il plugin installa e gestisce |
+| Provider del modello | quello già configurato in Hermes (da confermare nello spike) |
+| Cartella delle note | scelta dall'utente con il selettore dell'app |
+| Backup, job della posta, Gazzetta | fuori dal prodotto: restano cose di Ros |
+
+## 3. Le fasi
+
+### Fase 0: giorno zero (1 giorno)
+
+Scopo: togliere il rischio dalle tre incognite prima di investire due settimane.
+
+| Passo | Cosa | Accettazione |
+|---|---|---|
+| 0.1 | creare `~/costellazione`, `git init`, licenza, README minimo, primo commit, push su `rosariomoscato/costellazione` | repository visibile con licenza e README |
+| 0.2 | plugin vuoto con `plugin.yaml`, una scheda dashboard, uno strumento, un backend che risponde | `hermes plugins validate` passa; la scheda compare |
+| 0.3 | incognita A: la chat del plugin può usare il modello configurato in Hermes | una risposta ottenuta senza chiave nostra |
+| 0.4 | incognita B: la pagina della costellazione entra nella scheda dashboard | mappa e ricerca visibili nella scheda |
+| 0.5 | incognita C: QMD come dipendenza (Node) | installazione e indicizzazione di una cartella di prova dal plugin |
+| 0.6 | relazione dello spike in `STATO.md` con le tre risposte e i costi misurati | decisione go / aggiustamento |
+
+### Fase 1: il nucleo (3-4 giorni)
+
+Estrarre da `serve_static.py` il pacchetto `costellazione-core`, senza cambiare comportamento.
+
+- ricerca semantica, recupero dei passaggi, chat con citazioni, protezioni (fuori tema, azioni rimesse a Hermes);
+- configurazione esplicita: cartella delle note, provider del modello, indirizzo di QMD;
+- test: le 13 domande di accettazione e i due fuori tema già usati, più un test della chat;
+- criterio: stessi risultati di oggi sul second brain di Ros, che continua a girare com'è.
+
+### Fase 2: il plugin (3-4 giorni)
+
+- strumenti per l'agente (`costellazione_cerca`, `costellazione_chiedi`);
+- backend (`dashboard/plugin_api.py`) che espone le API del nucleo;
+- installazione di QMD e indicizzazione guidata dalla scheda;
+- scheda della dashboard: mappa, ricerca, chat, stato;
+- criterio: su un profilo Hermes pulito, con una cartella di note, il prodotto funziona in dieci minuti senza leggere un manuale.
+
+### Fase 3: l'app Desktop (2-3 giorni)
+
+- pagina "Costellazione" con la stessa interfaccia;
+- comando dalla palette, spia di stato nella barra, selettore della cartella;
+- inglese e italiano;
+- criterio: stesso giro di prova dell'app Desktop.
+
+### Fase 4: pubblicazione (2-3 giorni)
+
+- README (italiano e inglese), guida rapida, screenshots, `CHANGELOG`;
+- `hermes plugins validate`, versione `0.1.0`, release su GitHub;
+- richiesta di ammissione al catalogo (PR al repository `hermes-agent`, regole 13 e 17);
+- sito minimo su `costellazione.ai` (una pagina);
+- criterio: installazione documentata ripetuta da zero su un'altra macchina.
+
+### Fase 5: i verticali a pagamento (dopo il lancio, durata da stimare)
+
+**Costellazione Legal**: caricamento di PDF e Word, OCR per le scansioni, citazioni con pagina e comma, archivi separati per cliente o fascicolo, tutto in locale.
+**Costellazione Fisco** (commercialisti): lo stesso motore, modelli e linguaggio della professione.
+Prezzi e licenza commerciale: da definire con Ros dopo la prova del Legal.
+
+Tempo complessivo per il lancio (fasi 0-4): **11-15 giorni di lavoro**, due o tre settimane a giorni alterni.
+
+## 4. Chi fa cosa
+
+| Ros | Luna |
+|---|---|
+| compra i due domini | tutto il lavoro tecnico e la documentazione |
+| decide se incaricare il consulente per il marchio | relazione a fine fase, con demo e checklist |
+| prova ogni fase dal vivo e dà il via alla successiva | aggiorna `STATO.md` a ogni sessione |
+| più avanti: documenti professionali campione (anonimizzati) per il verticale | stima tempi e costi prima di ogni fase |
+
+## 5. Regole di lavoro
+
+1. Il second brain di Ros non si tocca: il plugin nasce accanto.
+2. Una fase alla volta, con demo e checklist prima di passare alla successiva.
+3. Niente chiavi nei file del repository, mai.
+4. Ogni sessione di lavoro finisce con l'aggiornamento di `STATO.md`.
+5. Se una fase rivela un ostacolo, ci si ferma e si decide insieme: niente cambi di rotta silenziosi.
+
+## 6. Rischi
+
+| Rischio | Probabilità | Mitigazione |
+|---|---|---|
+| Il plugin non può usare il modello di Hermes | media | lo spike lo misura al giorno zero; ripiego: chiave propria inserita dall'utente |
+| La pagina della costellazione va riscritta per la dashboard | media | ripiego: scheda con la pagina servita dal backend del plugin |
+| QMD richiede Node e il suo installare è fragile | media | ripiego: motore di embedding interno, più semplice ma meno potente |
+| Tempo sottratto ad altri lavori | alta | fasi brevi, punti di sosta, sessioni di mezza giornata |
+| Marchio: opposizione o rifiuto | bassa | ricerca del consulente prima del deposito |
+| Qualcuno rivende il nucleo gratis | certa | è il modello: il valore sta nei verticali, nel supporto e nel marchio |
+
+## 7. Costi
+
+| Voce | Importo | Quando |
+|---|---|---|
+| Domini | poche decine di euro l'anno | subito |
+| Marchio UE, due classi | 900 € di tasse, più 300-500 € del consulente | dopo la ricerca |
+| Modelli per i test | 0 (credito gratuito del gateway) | sempre |
+| Infrastruttura | 0 | sempre |

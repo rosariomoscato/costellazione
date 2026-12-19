@@ -1,0 +1,28 @@
+# Ambienti e cache
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.cache/
+
+# Segreti: mai nel repository
+.env
+*.token
+*.pwd
+auth.json
+.hermes_secrets/
+
+# Indici e dati locali
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.gguf
+data/
+indice/
+
+# Sistema
+.DS_Store
+Thumbs.db
