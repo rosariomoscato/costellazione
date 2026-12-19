@@ -5,7 +5,14 @@
 
 ## Fase corrente
 
-**Giorno zero CHIUSO (19/12/2026, 16:26). Prossima: Fase 1 (nucleo), con il via di Ros e la decisione sull'incognita C.**
+**Fase 1 in corso (iniziata il 19/12 alle 18:43). Primo incremento fatto e provato; vedi la tabella "Fatto".**
+
+### Fase 1: cosa manca ancora
+
+- [ ] Configurazione esplicita al posto delle variabili d'ambiente (cartella delle note scelta dall'utente, modello, indirizzo di QMD)
+- [ ] Pacchetto installabile (`pyproject.toml`, versione 0.1.0) e README aggiornato
+- [ ] Test della chat, parte C: eseguirlo dentro l'host del plugin (dal terminale il motore ausiliario di Hermes non trova il suo ambiente)
+- [ ] **Latenza**: dentro il plugin il recupero mette 34 s (contro 6-7 del servizio) perche' il costruttore di query parla con GLM: va instradato su un modello ausiliario rapido o locale (primo punto della Fase 2)
 
 ### Relazione finale del giorno zero
 
@@ -42,6 +49,10 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 19/12/2026 | 0.5 Incognita C (QMD) | misurato: QMD 2.9 richiede **Node 22 o superiore**; Hermes non porta Node; il catalogo vieta di includere binari. Decisione aperta |
 | 19/12/2026 | Git: il push si fermava in attesa del gestore credenziali | corretto nel repository con le credenziali di `gh` (push in 3 s) |
 | 19/12/2026 | Catena di riserva di Hermes | DeepSeek 4.1 Flash resta primo (voluto da Ros), poi Gemini sul gateway; regola d'uso qui sotto |
+| 19/12/2026 | **Fase 1, passo 1: nucleo estratto** | `lib/costellazione_core/` (623 righe di logica copiate tal quali da `serve_static.py`). Parita' deterministica contro l'originale **17/17**; accettazione della ricerca **13/13** in 34 s; commit `ef86851` |
+| 19/12/2026 | Fase 1, passo 2: ricerca dentro il plugin | rotta `/cerca` e casella nella scheda; provata nell'host del plugin: 3,7 s, risultati giusti |
+| 19/12/2026 | Fase 1, passo 3: cliente del modello sostituibile | `ClienteHermes` (modello di Hermes, senza chiavi) e `ClienteFinto` (prove). Chat del plugin con citazioni e fonti. Test chat **6/6** (3 dentro tema con citazioni valide, 2 fuori tema senza). Nell'host: `glm-5.4`, 6 fonti, citazioni valide; commit `5ec9f8a` |
+| 19/12/2026 | Trappola trovata e chiusa | `tools.py` nella radice del plugin oscurava il pacchetto `tools` di Hermes: il nucleo e' in `lib/` e in percorso si mette solo quello |
 
 ## Decisioni prese
 
