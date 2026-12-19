@@ -29,7 +29,7 @@
       if (!testo) return;
       setCercaInCorso(true);
       setRicerca(null);
-      api("/cerca", { method: "POST", body: JSON.stringify({ domanda: testo }) })
+      api("/cerca", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: testo }) })
         .then(setRicerca)
         .catch(function (e) { setRicerca({ ok: false, errore: String(e) }); })
         .finally(function () { setCercaInCorso(false); });
@@ -50,6 +50,7 @@
       setRisposta(null);
       api("/chiedi", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },   // senza questa il backend riceve testo e non un oggetto
         body: JSON.stringify({ domanda: testo }),
       })
         .then(setRisposta)
