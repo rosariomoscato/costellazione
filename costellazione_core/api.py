@@ -1,0 +1,647 @@
+"""Nucleo di Costellazione: ricerca semantica e chat con citazioni sopra una knowledge base.
+
+Estratto tale e quale da serve_static.py (il servizio del second brain di Ros) nella Fase 1 del
+prodotto: stessa logica, stessi limiti, stesse protezioni. Le scelte che il servizio prende da
+variabili d'ambiente e file .env restano qui; chi usa il nucleo costruisce ``Api(radice, env_file)``.
+
+Cosa c'e' dentro:
+- ``Api``: stato e operazioni (``stato``, ``riscalda``, ``cerca``, ``prepara_chat``, ``flusso_chat``);
+- ``ErroreApi``: errore gia' pronto per il cliente (codice, messaggio, stato HTTP).
+Il server HTTP, i file statici e le pagine NON stanno qui.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import unquote, urlsplit
+from urllib.request import Request, urlopen
+
+# ---------- API della costellazione (ricerca semantica) ----------
+
+class ErroreApi(Exception):
+    """Errore gia' pronto per il cliente: codice breve, messaggio, stato HTTP."""
+
+    def __init__(self, codice, messaggio, stato=503, http=None):
+        super().__init__(messaggio)
+        self.codice = codice
+        self.messaggio = messaggio
+        self.stato = stato
+        self.http = http
+
+
+PREDEFINITI = {
+    "SB_QMD_URL": "http://localhost:8181/query",
+    "SB_QMD_HEALTH": "http://localhost:8181/health",
+    # Costruttore di query: modello economico, gratis nel piano gratuito di Vercel AI Gateway.
+    "SB_RICERCA_BASE_URL": "https://ai-gateway.vercel.sh/v1",
+    "SB_RICERCA_MODEL": "openai/gpt-5-nano,amazon/nova-lite",   # nell'ordine: il primo ha 5 richieste al minuto nel piano gratuito
+    "SB_RICERCA_SFORZO": "minimal",
+    "SB_RICERCA_HYDE": "0",       # 1: aggiunge il passaggio ipotetico (terza ricerca vettoriale, circa +2 s)
+    "SB_RICERCHE_AL_MINUTO": "20",
+    "SB_RISCALDAMENTI_AL_MINUTO": "6",
+    "SB_HOST_CONSENTITI": "",   # host aggiuntivi, separati da virgole
+    # Chat: stesso gateway gratuito della ricerca. Il primo modello risponde meglio, il secondo
+    # entra quando il piano gratuito risponde 429 (limiti per modello).
+    "SB_CHIEDI_BASE_URL": "https://ai-gateway.vercel.sh/v1",
+    "SB_CHIEDI_MODEL": "google/gemini-2.5-flash,google/gemini-2.5-flash-lite",
+    "SB_CHIEDI_CREDITI_URL": "https://ai-gateway.vercel.sh/v1/credits",
+    "SB_CHIEDI_PASSAGGI": "6",         # passaggi messi nel prompt
+    "SB_CHIEDI_CARATTERI": "1400",     # caratteri per passaggio
+    "SB_CHIEDI_MAX_TOKEN": "900",
+    "SB_CHIEDI_AL_MINUTO": "10",
+}
+MAX_DOMANDA = 300
+MAX_CORPO = 4096
+LIMITE_QMD = 16                # risultati chiesti a QMD, prima di scartare i file interni
+PER_GRUPPO = 5                 # articoli e fonti restituiti alla pagina
+ESCLUSI = re.compile(r"^(AGENTS\.md|LOG\.md|tools/|output/)|(^|/)indice[^/]*\.md$")
+RIGA_VOCE = re.compile(r"^- \[\[([^|\]]+)(?:\|[^\]]*)?\]\]:\s*(.*)$")
+RIGA_NOME_WIKI = re.compile(r"\[\[([^|\]/]+)/indice_wiki\|([^\]]+)\]\]")
+
+ISTRUZIONI = (
+    "Sei il costruttore di query di una knowledge base personale in italiano. Ricevi una domanda e "
+    "l'elenco dei titoli degli articoli. Rispondi solo con un oggetto JSON, senza markdown, con "
+    "esattamente quattro chiavi:\n"
+    '"lex": da 2 a 5 termini di ricerca che nominano esattamente il concetto domandato (nomi propri, '
+    "concetti del dominio), separati da spazi, senza virgolette;\n"
+    '"vicini": fino a 4 titoli dell\'elenco, copiati parola per parola, strettamente collegati alla '
+    "domanda; una stringa vuota se non ce ne sono;\n"
+    '"vec": la domanda riformulata in una frase naturale che usa il vocabolario degli articoli;\n'
+    '"hyde": un passaggio di 40-60 parole che potrebbe comparire nell\'articolo che risponde, '
+    "in terza persona.\n"
+    "Nomi propri e termini tecnici restano nella lingua originale."
+)
+ISTRUZIONI_SENZA_HYDE = (
+    "Sei il costruttore di query di una knowledge base personale in italiano. Ricevi una domanda e "
+    "l'elenco dei titoli degli articoli. Rispondi solo con un oggetto JSON, senza markdown, con "
+    "esattamente tre chiavi:\n"
+    '"lex": da 2 a 5 termini di ricerca che nominano esattamente il concetto domandato (nomi propri, '
+    "concetti del dominio), separati da spazi, senza virgolette;\n"
+    '"vicini": fino a 4 titoli dell\'elenco, copiati parola per parola, strettamente collegati alla '
+    "domanda; una stringa vuota se non ce ne sono;\n"
+    '"vec": la domanda riformulata in una frase naturale che usa il vocabolario degli articoli.\n'
+    "Nomi propri e termini tecnici restano nella lingua originale."
+)
+
+
+ISTRUZIONI_CHAT = (
+    "Sei il bibliotecario di questa knowledge base personale. Rispondi SOLO usando i passaggi forniti. "
+    "Cita le fonti con [1], [2] secondo il numero dei passaggi, subito dopo l'affermazione che sostengono. "
+    "Se i passaggi non bastano a rispondere, scrivi che la knowledge base non copre la domanda e indica "
+    "cosa manca: non integrare con conoscenze tue. Non inventare titoli, date, nomi o citazioni. "
+    "Se la domanda chiede un'azione che questa chat non può fare (creare o salvare file, PDF o documenti, "
+    "inviare messaggi o email, modificare la knowledge base), non rifiutare e non dire che non è possibile: "
+    "apri la risposta con la riga esatta «Questo tipo di azione viene completata in Hermes.» e poi scrivi "
+    "comunque il contenuto richiesto, per esempio il testo della relazione, usando i passaggi. "
+    "Massimo 8 righe, a meno che la domanda non chieda una relazione o un testo lungo: in quel caso scrivilo per intero. "
+    "Testo semplice senza markdown: niente asterischi, cancelletti o elenchi puntati. Tono diretto, in italiano. "
+    "Se la domanda non ha niente a che vedere con la knowledge base, dillo in una riga."
+)
+
+
+def _http(url, corpo=None, intestazioni=None, timeout=30):
+    """POST (con corpo JSON) o GET (senza corpo); restituisce il JSON della risposta."""
+    intest = {"Accept": "application/json"}
+    intest.update(intestazioni or {})
+    dati = None
+    if corpo is not None:
+        intest["Content-Type"] = "application/json"
+        dati = json.dumps(corpo).encode("utf-8")
+    req = Request(url, data=dati, headers=intest, method="POST" if dati is not None else "GET")
+    nome = urlsplit(url).netloc
+    try:
+        with urlopen(req, timeout=timeout) as r:
+            grezzo = r.read()
+    except HTTPError as e:
+        dettaglio = e.read()[:300].decode("utf-8", "replace").strip()
+        raise ErroreApi("risposta_http", f"{nome} ha risposto {e.code}: {dettaglio}", 502, e.code) from e
+    except (URLError, OSError, TimeoutError) as e:
+        raise ErroreApi("rete", f"{nome} non raggiungibile ({e.__class__.__name__})", 503) from e
+    try:
+        return json.loads(grezzo.decode("utf-8"))
+    except ValueError as e:
+        raise ErroreApi("risposta_illeggibile", f"{nome} ha risposto senza JSON", 502) from e
+
+
+def estrai_json(testo):
+    """L'oggetto JSON dentro la risposta di un modello, anche fra recinzioni o con testo intorno."""
+    s = str(testo or "").strip()
+    inizio, fine = s.find("{"), s.rfind("}")
+    if inizio < 0 or fine <= inizio:
+        return None
+    try:
+        diz = json.loads(s[inizio:fine + 1])
+    except ValueError:
+        return None
+    return diz if isinstance(diz, dict) else None
+
+
+def pulisci_titolo(t):
+    return re.sub(r"\\([_*\[\]])", r"\1", str(t or "")).strip()
+
+
+def pulisci_snippet(s, massimo=240):
+    """Lo snippet di QMD senza le intestazioni dei blocchi (@@) e i numeri di riga."""
+    parti = []
+    for riga in str(s or "").split("\n"):
+        riga = riga.strip()
+        if not riga or re.match(r"^\d+:\s*@@", riga):
+            continue
+        riga = re.sub(r"^\d+:\s?", "", riga).strip()
+        if riga:
+            parti.append(riga)
+    testo = re.sub(r"\s+", " ", " ".join(parti)).strip()
+    if re.match(r"^(-{3,}|tags:|fonti:|data_(creazione|aggiornamento):)", testo):
+        return ""   # il frammento migliore sta nel frontmatter: niente da mostrare
+    return testo[:massimo] + ("…" if len(testo) > massimo else "")
+
+
+def _loopback(nome):
+    return nome in ("127.0.0.1", "localhost", "::1")
+
+
+class Api:
+    """Stato delle API della costellazione: segreti letti da .env, limiti, diagnostica in memoria."""
+
+    def __init__(self, radice, env_file):
+        self.radice = Path(radice)
+        self.env_file = Path(env_file)
+        self.lock = threading.Lock()
+        self.da_env = {}
+        self.env_mtime = None
+        self.istanti_ricerca = deque()
+        self.istanti_riscaldamento = deque()
+        self.istanti_chiedi = deque()
+        self.contatori = {"ricerca": 0, "riscaldamento": 0, "chat": 0, "errori": 0}
+        self.eventi = deque(maxlen=40)
+        self._titoli = (None, "")
+        self._credito = (0.0, None)
+        self.ricorda("avvio del servizio")
+
+    # ----- diagnostica e segreti -----
+
+    def ricorda(self, testo):
+        with self.lock:
+            self.eventi.append(time.strftime("%H:%M:%S") + " " + testo)
+
+    def ricarica_env(self):
+        try:
+            mtime = self.env_file.stat().st_mtime_ns
+        except OSError:
+            with self.lock:
+                self.da_env, self.env_mtime = {}, None
+            return
+        with self.lock:
+            if mtime == self.env_mtime:
+                return
+        diz = {}
+        try:
+            for riga in self.env_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                riga = riga.strip()
+                if not riga or riga.startswith("#") or "=" not in riga:
+                    continue
+                chiave, valore = riga.split("=", 1)
+                diz[chiave.strip()] = valore.strip().strip('"').strip("'")
+        except OSError:
+            pass
+        with self.lock:
+            self.da_env, self.env_mtime = diz, mtime
+
+    def valore(self, nome, predefinito=""):
+        """Valore dall'ambiente del processo, altrimenti da .env (ricaricato se il file cambia)."""
+        v = os.environ.get(nome)
+        if v:
+            return v.strip().strip('"').strip("'")
+        self.ricarica_env()
+        with self.lock:
+            v = self.da_env.get(nome)
+        return v if v else predefinito
+
+    def opzione(self, nome):
+        return self.valore(nome, PREDEFINITI[nome])
+
+    def chiave_ricerca(self):
+        return self.valore("SB_RICERCA_API_KEY") or self.valore("AI_GATEWAY_API_KEY")
+
+    # ----- consensi: host e origine -----
+
+    def host_consentito(self, host):
+        nome = (host or "").lower()
+        if nome.startswith("["):
+            nome = nome[1:nome.find("]")] if "]" in nome else nome
+        elif nome.count(":") == 1:
+            nome = nome.rsplit(":", 1)[0]
+        extra = [x.strip().lower() for x in self.opzione("SB_HOST_CONSENTITI").split(",") if x.strip()]
+        return _loopback(nome) or nome.endswith(".ts.net") or nome in extra
+
+    def origine_consentita(self, origine):
+        try:
+            parti = urlsplit(origine)
+            nome = (parti.hostname or "").lower()
+            if parti.scheme == "http" and _loopback(nome):
+                return True
+            return parti.scheme == "https" and (nome.endswith(".ts.net") or nome in self._extra())
+        except ValueError:
+            return False
+
+    def _extra(self):
+        return [x.strip().lower() for x in self.opzione("SB_HOST_CONSENTITI").split(",") if x.strip()]
+
+    # ----- limiti -----
+
+    def ammesso(self, coda, massimo, finestra=60.0):
+        ora = time.time()
+        with self.lock:
+            while coda and ora - coda[0] > finestra:
+                coda.popleft()
+            if len(coda) >= massimo:
+                return False
+            coda.append(ora)
+            return True
+
+    # ----- titoli degli articoli (vocabolario per il costruttore di query) -----
+
+    def titoli(self):
+        cartella = self.radice / "wiki"
+        try:
+            files = sorted(cartella.glob("*/indice_wiki.md"))
+            firma = tuple(p.stat().st_mtime_ns for p in files)
+        except OSError:
+            return self._titoli[1]
+        if firma == self._titoli[0]:
+            return self._titoli[1]
+        nomi = {}
+        try:
+            for riga in (cartella / "indice.md").read_text(encoding="utf-8").splitlines():
+                m = RIGA_NOME_WIKI.search(riga)
+                if m:
+                    nomi[m.group(1)] = m.group(2)
+        except OSError:
+            pass
+        righe = []
+        for p in files:
+            titoli = []
+            try:
+                for riga in p.read_text(encoding="utf-8").splitlines():
+                    m = RIGA_VOCE.match(riga.strip())
+                    if m:
+                        titoli.append(re.split(r"(?<=\.)\s", m.group(2).strip(), maxsplit=1)[0])
+            except OSError:
+                continue
+            if titoli:
+                righe.append(f"{nomi.get(p.parent.name, p.parent.name)}: " + " · ".join(titoli))
+        elenco = "\n".join(righe)
+        self._titoli = (firma, elenco)
+        return elenco
+
+    # ----- costruttore di query -----
+
+    @staticmethod
+    def _chiama_modello(url, corpo, intestazioni):
+        """Una chiamata al modello; se rifiuta i parametri facoltativi (400) si riprova senza."""
+        try:
+            return _http(url, corpo, intestazioni, timeout=15)
+        except ErroreApi as e:
+            if e.http != 400:
+                raise
+            semplice = {k: v for k, v in corpo.items() if k not in ("reasoning_effort", "response_format")}
+            return _http(url, semplice, intestazioni, timeout=15)
+
+    def costruisci(self, domanda):
+        """{lex, vec, hyde} scritti da un modello economico che vede i titoli della wiki.
+
+        I modelli si provano nell'ordine di SB_RICERCA_MODEL (separati da virgole): il piano gratuito
+        del gateway limita openai/gpt-5-nano a 5 richieste al minuto, oltre si passa al successivo.
+        """
+        chiave = self.chiave_ricerca()
+        if not chiave:
+            raise ErroreApi("chiave_mancante", "costruttore di query senza chiave")
+        modelli = [x.strip() for x in self.opzione("SB_RICERCA_MODEL").split(",") if x.strip()]
+        con_hyde = self.valore("SB_RICERCA_HYDE", "0") == "1"
+        intestazioni = {"Authorization": "Bearer " + chiave}
+        url = self.opzione("SB_RICERCA_BASE_URL").rstrip("/") + "/chat/completions"
+        messaggi = [
+            {"role": "system", "content": ISTRUZIONI if con_hyde else ISTRUZIONI_SENZA_HYDE},
+            {"role": "user", "content": f"Domanda: {domanda}\n\nTitoli degli articoli:\n{self.titoli()}"},
+        ]
+        errori = []
+        for modello in modelli:
+            corpo = {
+                "model": modello,
+                "messages": messaggi,
+                "max_tokens": 360 if con_hyde else 200,
+                "reasoning_effort": self.opzione("SB_RICERCA_SFORZO"),
+                "response_format": {"type": "json_object"},
+            }
+            try:
+                risposta = self._chiama_modello(url, corpo, intestazioni)
+            except ErroreApi as e:
+                errori.append(f"{modello}: {e.messaggio}")
+                continue
+            scelta = (risposta.get("choices") or [{}])[0]
+            diz = estrai_json((scelta.get("message") or {}).get("content"))
+            if diz is None:
+                errori.append(f"{modello}: nessun JSON nella risposta")
+                continue
+            sottoquery = {
+                "lex": str(diz.get("lex") or "").replace('"', " ")[:300].strip(),
+                "vec": re.sub(r"^\s*domanda(?:\s+\w+)?\s*:\s*", "", str(diz.get("vec") or ""), flags=re.I)[:400].strip(),
+                "hyde": str(diz.get("hyde") or "")[:800].strip(),
+                "vicini": " ".join(str(diz.get("vicini") or "").replace('"', " ").split())[:200],
+            }
+            if not (sottoquery["lex"] or sottoquery["vec"]):
+                errori.append(f"{modello}: nessun termine")
+                continue
+            if not con_hyde:
+                sottoquery["hyde"] = ""
+            uso = risposta.get("usage") or {}
+            info = {
+                "modello": modello,
+                "fornitore": urlsplit(url).netloc,
+                "token_in": uso.get("prompt_tokens"),
+                "token_out": uso.get("completion_tokens"),
+                "costo": uso.get("cost"),
+            }
+            return sottoquery, info
+        raise ErroreApi("costruttore_irraggiungibile", " | ".join(errori)[:300] or "nessun modello configurato")
+
+    @staticmethod
+    def riserva(domanda):
+        """Senza modello: le parole della domanda come termini esatti e la domanda come parafrasi."""
+        lessico = " ".join(p for p in re.sub(r"[^\w\s]", " ", domanda).split() if len(p) > 2)
+        return {"lex": lessico[:300], "vec": domanda[:400], "hyde": "", "vicini": ""}, None
+
+    # ----- QMD -----
+
+    def qmd(self, sottoquery, limite=LIMITE_QMD):
+        # L'ordine e' il peso: la prima sotto-query vale il doppio (i termini esatti del concetto domandato),
+        # i titoli degli articoli collegati vengono dopo la parafrasi e costano solo una ricerca lessicale.
+        voci = [{"type": "lex" if tipo == "vicini" else tipo, "query": sottoquery[tipo].strip()}
+                for tipo in ("lex", "vec", "vicini", "hyde") if (sottoquery.get(tipo) or "").strip()]
+        if not voci:
+            raise ErroreApi("query_vuota", "nessuna sotto-query da passare al motore di ricerca", 400)
+        inizio = time.time()
+        try:
+            risposta = _http(self.opzione("SB_QMD_URL"),
+                             {"searches": voci, "collections": ["wiki"], "limit": limite, "rerank": False},
+                             timeout=120)
+        except ErroreApi as e:
+            raise ErroreApi("qmd_irraggiungibile", "il motore di ricerca sul PC non risponde: " + e.messaggio,
+                            503, e.http) from e
+        return risposta.get("results") or [], round(time.time() - inizio, 2)
+
+    @staticmethod
+    def classifica(risultati):
+        """Divide i risultati di QMD in articoli della wiki e note in raw/, scartando i file interni."""
+        articoli, fonti = [], []
+        for pos, r in enumerate(risultati, 1):
+            percorso = str(r.get("file") or "")
+            if percorso.startswith("qmd://"):
+                percorso = percorso[len("qmd://"):]
+                if "/" in percorso:                      # toglie il nome della collezione
+                    percorso = percorso.split("/", 1)[1]
+            percorso = unquote(percorso).replace("\\", "/")
+            if not percorso.endswith(".md") or ESCLUSI.search(percorso):
+                continue
+            voce = {
+                "pos": pos,
+                "titolo": pulisci_titolo(r.get("title")),
+                "percorso": percorso,
+                "riga": r.get("line"),
+                "snippets": pulisci_snippet(r.get("snippet")),
+            }
+            parti = percorso[:-3].split("/")
+            if len(parti) == 3 and parti[0] == "wiki":
+                voce["id"] = parti[1] + "/" + parti[2]
+                voce["wiki"] = parti[1]
+                articoli.append(voce)
+            elif parti[0] == "raw":
+                voce["id"] = percorso
+                fonti.append(voce)
+        return articoli, fonti
+
+    # ----- operazioni -----
+
+    def cerca(self, domanda):
+        inizio = time.time()
+        try:
+            sottoquery, info = self.costruisci(domanda)
+        except ErroreApi as e:
+            self.ricorda("costruttore di query saltato: " + e.messaggio[:200])
+            sottoquery, info = self.riserva(domanda)
+        risultati, tempo_qmd = self.qmd(sottoquery)
+        articoli, fonti = self.classifica(risultati)
+        return {
+            "ok": True,
+            "tempo": round(time.time() - inizio, 2),
+            "qmd_tempo": tempo_qmd,
+            "sottoquery": sottoquery,
+            "costruttore": info,
+            "articoli": articoli[:PER_GRUPPO],
+            "fonti": fonti[:PER_GRUPPO],
+        }
+
+    # ----- chat sopra gli stessi passaggi -----
+
+    def passaggi(self, articoli, fonti):
+        """Legge dal disco i passaggi intorno alle righe trovate: e' il testo che vede il modello."""
+        try:
+            massimo_pezzi = int(self.opzione("SB_CHIEDI_PASSAGGI"))
+            caratteri = int(self.opzione("SB_CHIEDI_CARATTERI"))
+        except ValueError:
+            massimo_pezzi, caratteri = 6, 1400
+        voci, visti = [], set()
+        for x in list(articoli) + list(fonti):
+            if len(voci) >= massimo_pezzi:
+                break
+            percorso = (self.radice / str(x.get("percorso") or "")).resolve()
+            if percorso in visti or not str(percorso).startswith(str(self.radice)):
+                continue
+            visti.add(percorso)
+            try:
+                righe = percorso.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            if not righe:
+                continue
+            try:
+                centro = max(0, min(len(righe) - 1, int(x.get("riga") or 1) - 1))
+            except (TypeError, ValueError):
+                centro = 0
+            sezione, inizio = "", max(0, centro - 10)
+            for i in range(centro, -1, -1):
+                if righe[i].lstrip().startswith("#"):
+                    sezione = righe[i].lstrip("# ").strip()
+                    inizio = i
+                    break
+            pezzo = "\n".join(righe[inizio:]).strip()[:caratteri]
+            if len(pezzo) < 120:
+                continue
+            voci.append({
+                "n": len(voci) + 1,
+                "titolo": x.get("titolo") or percorso.stem,
+                "sezione": sezione,
+                "percorso": x.get("percorso"),
+                "id": x.get("id"),
+                "testo": pezzo,
+            })
+        return voci
+
+    def prepara_chat(self, domanda):
+        """Recupero identico a /api/cerca, piu' i passaggi interi pronti per il prompt."""
+        inizio = time.time()
+        try:
+            sottoquery, info = self.costruisci(domanda)
+        except ErroreApi as e:
+            self.ricorda("chat: costruttore saltato: " + e.messaggio[:160])
+            sottoquery, info = self.riserva(domanda)
+        risultati, tempo_qmd = self.qmd(sottoquery)
+        articoli, fonti = self.classifica(risultati)
+        voci = self.passaggi(articoli, fonti)
+        return {
+            "domanda": domanda,
+            "articoli": articoli[:PER_GRUPPO],
+            "fonti": fonti[:PER_GRUPPO],
+            "passaggi": voci,
+            "sottoquery": sottoquery,
+            "costruttore": info,
+            "tempo_recupero": round(time.time() - inizio, 2),
+            "qmd_tempo": tempo_qmd,
+        }
+
+    @staticmethod
+    def messaggi_chat(domanda, voci):
+        elenco = []
+        for v in voci:
+            testa = f"[{v['n']}] {v['titolo']}"
+            if v.get("sezione"):
+                testa += " - " + v["sezione"]
+            elenco.append(testa + "\n" + v["testo"])
+        return [
+            {"role": "system", "content": ISTRUZIONI_CHAT},
+            {"role": "user", "content": "Domanda: " + domanda + "\n\nPassaggi:\n\n" + "\n\n".join(elenco)},
+        ]
+
+    def flusso_chat(self, messaggi, max_token):
+        """Generatore: ('pezzo', testo) durante la risposta, ('fine', {modello, costo, token}) alla fine.
+
+        I modelli si provano nell'ordine di SB_CHIEDI_MODEL: il piano gratuito del gateway limita
+        ogni modello, e quando risponde 429 si passa al successivo senza interrompere la risposta.
+        """
+        chiave = self.chiave_ricerca()
+        if not chiave:
+            raise ErroreApi("chiave_mancante", "la chat ha bisogno della chiave del gateway nel file .env")
+        url = self.opzione("SB_CHIEDI_BASE_URL").rstrip("/") + "/chat/completions"
+        modelli = [x.strip() for x in self.opzione("SB_CHIEDI_MODEL").split(",") if x.strip()]
+        errori = []
+        for modello in modelli:
+            for extra in ({"reasoning_effort": "minimal"}, {}):
+                corpo = {"model": modello, "messages": messaggi, "max_tokens": max_token,
+                         "stream": True, "stream_options": {"include_usage": True}}
+                corpo.update(extra)
+                richiesta = Request(url, data=json.dumps(corpo).encode("utf-8"), headers={
+                    "Authorization": "Bearer " + chiave,
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                })
+                try:
+                    with urlopen(richiesta, timeout=180) as risposta:
+                        uso = {}
+                        for riga in risposta:
+                            riga = riga.decode("utf-8", "replace").strip()
+                            if not riga.startswith("data:"):
+                                continue
+                            dati = riga[5:].strip()
+                            if dati == "[DONE]":
+                                break
+                            try:
+                                evento = json.loads(dati)
+                            except ValueError:
+                                continue
+                            if evento.get("usage"):
+                                uso = evento["usage"]
+                            scelta = (evento.get("choices") or [{}])[0]
+                            pezzo = ((scelta.get("delta") or {}).get("content") or "")
+                            if pezzo:
+                                yield ("pezzo", pezzo)
+                        yield ("fine", {"modello": modello, "costo": uso.get("cost"),
+                                        "token_in": uso.get("prompt_tokens"),
+                                        "token_out": uso.get("completion_tokens")})
+                        return
+                except HTTPError as e:
+                    dettaglio = ""
+                    try:
+                        dettaglio = e.read()[:160].decode("utf-8", "replace")
+                    except Exception:
+                        pass
+                    if e.code == 400 and extra:
+                        continue                      # parametro non gradito: si riprova senza
+                    errori.append(f"{modello} ({e.code}) {dettaglio}".strip())
+                    break                             # 429, 402, 5xx: si passa al modello successivo
+                except (URLError, TimeoutError, OSError) as e:
+                    errori.append(f"{modello}: {e.__class__.__name__}")
+                    break
+        raise ErroreApi("chat_irraggiungibile", " | ".join(errori)[:300] or "nessun modello configurato")
+
+    def credito(self):
+        """Credito residuo del gateway (per la riga in fondo alla risposta), letto al massimo una volta al minuto."""
+        adesso = time.time()
+        with self.lock:
+            istante, valore = self._credito
+            if istante and adesso - istante < 60:
+                return valore
+        chiave = self.chiave_ricerca()
+        risultato = None
+        if chiave:
+            try:
+                risposta = _http(self.opzione("SB_CHIEDI_CREDITI_URL"), None,
+                                 {"Authorization": "Bearer " + chiave}, timeout=8)
+                saldo = risposta.get("balance")
+                risultato = round(float(saldo), 2) if saldo is not None else None
+            except (ErroreApi, TypeError, ValueError):
+                risultato = None
+        with self.lock:
+            self._credito = (adesso, risultato)
+        return risultato
+
+    def riscalda(self):
+        """Una ricerca vettoriale minima: dopo una pausa la prima ricerca su QMD e' lenta (4-7 s), cosi' la si anticipa."""
+        inizio = time.time()
+        self.qmd({"lex": "", "vec": "riscaldamento del motore di ricerca", "hyde": ""}, limite=1)
+        return round(time.time() - inizio, 2)
+
+    def stato(self):
+        inizio = time.time()
+        try:
+            _http(self.opzione("SB_QMD_HEALTH"), timeout=4)
+            qmd, tempo_qmd = "ok", round(time.time() - inizio, 2)
+        except ErroreApi as e:
+            qmd, tempo_qmd = "irraggiungibile (" + e.messaggio + ")", round(time.time() - inizio, 2)
+        with self.lock:
+            eventi = list(self.eventi)
+            contatori = dict(self.contatori)
+        return {
+            "ok": True,
+            "servizio": "second-brain",
+            "qmd": qmd,
+            "tempo_qmd": tempo_qmd,
+            "costruttore": {
+                "modello": self.opzione("SB_RICERCA_MODEL"),
+                "fornitore": urlsplit(self.opzione("SB_RICERCA_BASE_URL")).netloc,
+                "chiave": bool(self.chiave_ricerca()),
+            },
+            "chat": {
+                "modelli": self.opzione("SB_CHIEDI_MODEL"),
+                "fornitore": urlsplit(self.opzione("SB_CHIEDI_BASE_URL")).netloc,
+                "pronta": bool(self.chiave_ricerca()),
+            },
+            "contatori": contatori,
+            "ultimi_eventi": eventi,
+        }
+

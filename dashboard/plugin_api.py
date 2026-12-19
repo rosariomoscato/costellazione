@@ -72,6 +72,43 @@ def chiedi(d: Domanda):
         return {"ok": False, "errore": f"chiamata al modello fallita: {type(e).__name__}: {e}"[:300]}
 
 
+_NUCLEO_API = None
+
+
+def _nucleo():
+    """Il nucleo (costellazione_core) sta accanto a questo file, nella radice del plugin."""
+    radice_plugin = str(QUI.parent)
+    if radice_plugin not in sys.path:
+        sys.path.insert(0, radice_plugin)
+    import costellazione_core
+
+    return costellazione_core
+
+
+def _api_nucleo():
+    """Una sola istanza del nucleo: cartella delle note e file .env dagli indicatori di Hermes."""
+    global _NUCLEO_API
+    if _NUCLEO_API is None:
+        import os
+        casa_hermes = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+        radice = Path(os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
+        _NUCLEO_API = _nucleo().Api(radice, casa_hermes / ".env")
+    return _NUCLEO_API
+
+
+class Ricerca(BaseModel):
+    domanda: str
+
+
+@router.post("/cerca")
+def cerca(r: Ricerca):
+    """Ricerca semantica con il nucleo di Costellazione (stessa del servizio del second brain)."""
+    try:
+        return _api_nucleo().cerca(r.domanda.strip()[:300])
+    except Exception as e:  # mai un traceback verso il browser
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
 PAGINA = """<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><title>Costellazione</title>
 <style>

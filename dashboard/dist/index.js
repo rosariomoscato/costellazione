@@ -20,6 +20,20 @@
     const [risposta, setRisposta] = hooks.useState(null);
     const [attesa, setAttesa] = hooks.useState(false);
     const [html, setHtml] = hooks.useState("");
+    const [query, setQuery] = hooks.useState("");
+    const [ricerca, setRicerca] = hooks.useState(null);
+    const [cercaInCorso, setCercaInCorso] = hooks.useState(false);
+
+    function lanciaRicerca() {
+      const testo = query.trim();
+      if (!testo) return;
+      setCercaInCorso(true);
+      setRicerca(null);
+      api("/cerca", { method: "POST", body: JSON.stringify({ domanda: testo }) })
+        .then(setRicerca)
+        .catch(function (e) { setRicerca({ ok: false, errore: String(e) }); })
+        .finally(function () { setCercaInCorso(false); });
+    }
 
     hooks.useEffect(function () {
       api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
@@ -73,6 +87,25 @@
             }),
             React.createElement("button", { onClick: chiedi, disabled: attesa, style: { padding: "7px 12px", borderRadius: "7px" } }, attesa ? "…" : "Chiedi")),
           React.createElement("pre", { style: codice }, risposta ? JSON.stringify(risposta, null, 2) : ""))),
+      React.createElement("section", { style: Object.assign({}, riquadro, { marginTop: "14px" }) },
+        React.createElement("div", { style: etichetta }, "Ricerca semantica con il nucleo di Costellazione"),
+        React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
+          React.createElement("input", {
+            value: query,
+            placeholder: "Cerca negli articoli (per significato)",
+            style: { flex: "1", padding: "7px 9px", borderRadius: "7px", border: "1px solid var(--ui-stroke-secondary, #2a3350)", background: "transparent", color: "inherit" },
+            onChange: function (e) { setQuery(e.target.value); },
+            onKeyDown: function (e) { if (e.key === "Enter") lanciaRicerca(); },
+          }),
+          React.createElement("button", { onClick: lanciaRicerca, disabled: cercaInCorso, style: { padding: "7px 12px", borderRadius: "7px" } }, cercaInCorso ? "…" : "Cerca")),
+        React.createElement("ul", { style: { margin: "10px 0 0", padding: "0 0 0 18px" } },
+          (ricerca && ricerca.ok ? ricerca.articoli : []).map(function (a) {
+            return React.createElement("li", { key: a.id, style: { marginBottom: "6px" } },
+              a.titolo,
+              React.createElement("span", { style: { display: "block", fontSize: "12px", color: "var(--ui-text-tertiary, #8f9cc4)" } },
+                (a.snippets || "").slice(0, 160) + (ricerca.tempo ? "  (" + ricerca.tempo + " s)" : "")));
+          }),
+          ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)),
       React.createElement("section", { style: Object.assign({}, riquadro, { marginTop: "14px" }) },
         React.createElement("div", { style: etichetta }, "Pagina servita dal backend, dentro la scheda (incognita B)"),
         React.createElement("iframe", {
