@@ -42,28 +42,34 @@ def stato():
     return {"ok": True, "versione": VERSIONE, "fase": "giorno zero", "modello_host": _ctx() is not None}
 
 
+MESSAGGI = lambda domanda: [  # noqa: E731
+    {"role": "system", "content": "Rispondi in italiano, in due frasi al massimo."},
+    {"role": "user", "content": domanda},
+]
+
+
 @router.post("/chiedi")
 def chiedi(d: Domanda):
+    """Una domanda al modello configurato in Hermes, senza chiavi nostre. Due strade, stesso motore:
+    ctx.llm quando il plugin e' caricato nello stesso processo; altrimenti (host isolato, dove il file
+    API viene importato da solo) il motore ausiliario di Hermes, che e' cio' che ctx.llm usa sotto il cofano."""
     ctx = _ctx()
-    if ctx is None or getattr(ctx, "llm", None) is None:
-        return {"ok": False, "errore": "il contesto dell'host non e' disponibile: il plugin non e' caricato come plugin Python"}
     try:
-        risultato = ctx.llm.complete(
-            messages=[
-                {"role": "system", "content": "Rispondi in italiano, in due frasi al massimo."},
-                {"role": "user", "content": d.domanda},
-            ],
-            max_tokens=200,
-            purpose="costellazione.chiedi",
-        )
+        if ctx is not None and getattr(ctx, "llm", None) is not None:
+            r = ctx.llm.complete(messages=MESSAGGI(d.domanda), max_tokens=200, purpose="costellazione.chiedi")
+            return {"ok": True, "via": "ctx.llm", "risposta": getattr(r, "text", ""),
+                    "modello": getattr(r, "model", None), "provider": getattr(r, "provider", None)}
+        from agent.auxiliary_client import call_llm
+
+        percorso: dict = {}
+        r = call_llm(task=None, messages=MESSAGGI(d.domanda), temperature=0.3, max_tokens=200,
+                     timeout=90, route_info=percorso)
+        scelte = getattr(r, "choices", None)
+        testo = getattr(getattr(scelte[0], "message", None), "content", None) if scelte else None
+        return {"ok": True, "via": "auxiliary_client", "risposta": testo,
+                "modello": getattr(r, "model", None) or percorso.get("model"), "provider": percorso.get("provider")}
     except Exception as e:  # mai un traceback verso il browser
         return {"ok": False, "errore": f"chiamata al modello fallita: {type(e).__name__}: {e}"[:300]}
-    return {
-        "ok": True,
-        "risposta": getattr(risultato, "text", ""),
-        "modello": getattr(risultato, "model", None),
-        "provider": getattr(risultato, "provider", None),
-    }
 
 
 PAGINA = """<!doctype html>
