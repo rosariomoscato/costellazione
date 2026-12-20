@@ -58,29 +58,61 @@
     return pos;
   }
 
-  function disegna(g, nodi, archi, pos, dpr, w, h, hoverId, sceltoId, principali) {
+  // La vista: zoom (scala) e spostamento (ox, oy) applicati al disegno e ai clic. Trasforma una coordinata
+  // della mappa in una coordinata del canvas.
+  function proietta(vista, w, h, x, y) {
+    return [w / 2 + (x - w / 2) * vista.scala + vista.ox, h / 2 + (y - h / 2) * vista.scala + vista.oy];
+  }
+  function deproietta(vista, w, h, x, y) {
+    return [(x - vista.ox - w / 2) / vista.scala + w / 2, (y - vista.oy - h / 2) / vista.scala + h / 2];
+  }
+
+  function disegna(g, nodi, archi, pos, dpr, w, h, hoverId, sceltoId, principali, vista) {
+    vista = vista || { scala: 1, ox: 0, oy: 0 };
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     g.lineWidth = 1; g.strokeStyle = "rgba(140,160,255,0.38)";
     archi.forEach(function (e) {
       const a = pos[e[0]], b = pos[e[1]];
       if (!a || !b) return;
-      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+      const pa = proietta(vista, w, h, a.x, a.y), pb = proietta(vista, w, h, b.x, b.y);
+      g.beginPath(); g.moveTo(pa[0], pa[1]); g.lineTo(pb[0], pb[1]); g.stroke();
     });
     g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
-    nodi.forEach(function (v) {
+    // Le stelle: prima le altre, cosi' quella sotto il mouse resta sopra.
+    const ordine = nodi.slice().sort(function (a, b) { return (a.id === sceltoId || a.id === hoverId ? 1 : 0) - (b.id === sceltoId || b.id === hoverId ? 1 : 0); });
+    const raggio = function (v) { return (1.8 + Math.min(7, v.grado * 0.45)) * Math.sqrt(vista.scala); };
+    ordine.forEach(function (v) {
       const p = pos[v.id];
       if (!p) return;
-      const r = 1.8 + Math.min(7, v.grado * 0.45), c = coloreGruppo(v.gruppo), attivo = v.id === sceltoId || v.id === hoverId;
+      const q = proietta(vista, w, h, p.x, p.y), r = raggio(v), c = coloreGruppo(v.gruppo), attivo = v.id === sceltoId || v.id === hoverId;
       g.beginPath(); g.fillStyle = c; g.globalAlpha = attivo ? 1 : 0.9;
-      g.shadowColor = c; g.shadowBlur = attivo ? 14 : 4 + v.grado; g.arc(p.x, p.y, r, 0, 6.283); g.fill(); g.shadowBlur = 0;
+      g.shadowColor = c; g.shadowBlur = attivo ? 14 : 4 + v.grado; g.arc(q[0], q[1], r, 0, 6.283); g.fill(); g.shadowBlur = 0;
       g.globalAlpha = 1;
-      if (attivo || principali.has(v.id)) {
-        const etichetta = v.titolo.length > 30 ? v.titolo.slice(0, 29) + "…" : v.titolo;
-        g.lineWidth = 3; g.strokeStyle = "rgba(7,11,24,0.9)"; g.strokeText(etichetta, p.x + r + 4, p.y);   // alone scuro: leggibile sulle linee
-        g.fillStyle = attivo ? "#fff" : "rgba(225,232,255,0.92)";
-        g.fillText(etichetta, p.x + r + 4, p.y);
-      }
+    });
+    // Le etichette: mai due che si accavallano. Sempre quella della stella attiva; poi le piu' collegate;
+    // quando si ingrandisce entrano anche le altre (piu' spazio, piu' nomi).
+    const occupate = [];
+    const candidati = nodi.slice().sort(function (a, b) {
+      const pa = a.id === sceltoId ? 3 : a.id === hoverId ? 2 : 0, pb = b.id === sceltoId ? 3 : b.id === hoverId ? 2 : 0;
+      return pb - pa || b.grado - a.grado;
+    });
+    candidati.forEach(function (v) {
+      const attivo = v.id === sceltoId || v.id === hoverId;
+      const voluta = attivo || principali.has(v.id) || vista.scala >= 1.6;
+      if (!voluta) return;
+      const p = pos[v.id];
+      if (!p) return;
+      const q = proietta(vista, w, h, p.x, p.y), r = raggio(v);
+      if (q[0] < -40 || q[0] > w + 40 || q[1] < -20 || q[1] > h + 20) return;
+      const testo = v.titolo.length > 34 ? v.titolo.slice(0, 33) + "…" : v.titolo;
+      const x = q[0] + r + 4, y = q[1], lw = g.measureText(testo).width, lh = 12;
+      const riquadro = [x - 2, y - lh / 2, x + lw + 2, y + lh / 2];
+      if (!attivo && occupate.some(function (o) { return riquadro[0] < o[2] && riquadro[2] > o[0] && riquadro[1] < o[3] && riquadro[3] > o[1]; })) return;
+      occupate.push(riquadro);
+      g.lineWidth = 3; g.strokeStyle = "rgba(7,11,24,0.9)"; g.strokeText(testo, x, y);   // alone scuro: leggibile sulle linee
+      g.fillStyle = attivo ? "#fff" : "rgba(225,232,255,0.92)";
+      g.fillText(testo, x, y);
     });
   }
 
@@ -89,7 +121,8 @@
     const [mappa, setMappa] = hooks.useState(null);
     const [nota, setNota] = hooks.useState(null);
     const tela = hooks.useRef(null);
-    const interno = hooks.useRef({ pos: null, frame: 0, iter: 0, hoverId: null, sceltoId: null, nodi: [], archi: [], principali: new Set() });
+    const interno = hooks.useRef({ pos: null, frame: 0, iter: 0, hoverId: null, sceltoId: null, nodi: [], archi: [], principali: new Set(),
+                                    vista: { scala: 1, ox: 0, oy: 0 }, trascina: null, spostato: 0, ridisegna: null });
 
     function sonda() {   // chiede la mappa; finché è in costruzione ripete
       api("/mappa").then(function (m) {
@@ -104,32 +137,74 @@
       const st = interno.current;
       st.nodi = mappa.nodi; st.archi = mappa.archi || []; st.iter = 0;
       st.principali = new Set(mappa.nodi.slice().sort(function (a, b) { return b.grado - a.grado; }).slice(0, 10).map(function (v) { return v.id; }));
-      function fotogramma() {
+      function misure() {
         const c = tela.current;
-        if (!c) return;
         const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
         if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-        st.pos = disponi(st.nodi, st.archi, w, h, st.iter < 240 ? 12 : 1, st.pos);
+        return [dpr, w, h];
+      }
+      function ridisegnaOra() {   // un solo fotogramma, quando serve (mouse, zoom, trascinamento, ridimensionamento)
+        if (!tela.current || !st.pos) return;
+        const m = misure();
+        disegna(tela.current.getContext("2d"), st.nodi, st.archi, st.pos, m[0], m[1], m[2], st.hoverId, st.sceltoId, st.principali, st.vista);
+      }
+      st.ridisegna = ridisegnaOra;
+      function fotogramma() {   // la disposizione gira per una trentina di fotogrammi, poi si ferma: niente CPU a vuoto
+        const c = tela.current;
+        if (!c) return;
+        const m = misure();
+        st.pos = disponi(st.nodi, st.archi, m[1], m[2], 12, st.pos);
         st.iter += 12;
-        disegna(c.getContext("2d"), st.nodi, st.archi, st.pos, dpr, w, h, st.hoverId, st.sceltoId, st.principali);
-        st.frame = requestAnimationFrame(fotogramma);
+        ridisegnaOra();
+        if (st.iter < 288) st.frame = requestAnimationFrame(fotogramma); else st.frame = 0;
       }
       cancelAnimationFrame(st.frame);
       st.pos = null;
+      st.iter = 0;
+      st.vista = { scala: 1, ox: 0, oy: 0 };
       st.frame = requestAnimationFrame(fotogramma);
-      return function () { cancelAnimationFrame(st.frame); };
+      const alRidimensionamento = function () { ridisegnaOra(); };
+      window.addEventListener("resize", alRidimensionamento);
+      // Lo zoom con la rotella: listener nativo (React registra wheel come passivo, e la pagina scorrerebbe).
+      const allaRotella = function (ev) {
+        ev.preventDefault();
+        const m = misure(), v = st.vista, r = c.getBoundingClientRect();
+        const px = ev.clientX - r.left, py = ev.clientY - r.top;
+        const nuova = Math.min(4, Math.max(0.5, v.scala * (ev.deltaY < 0 ? 1.12 : 0.89)));
+        if (nuova === v.scala) return;
+        // il punto sotto il mouse resta fermo
+        const k = nuova / v.scala;
+        v.ox = px - m[1] / 2 - (px - m[1] / 2 - v.ox) * k;
+        v.oy = py - m[2] / 2 - (py - m[2] / 2 - v.oy) * k;
+        v.scala = nuova;
+        ridisegnaOra();
+      };
+      c.addEventListener("wheel", allaRotella, { passive: false });
+      return function () { cancelAnimationFrame(st.frame); window.removeEventListener("resize", alRidimensionamento); c.removeEventListener("wheel", allaRotella); };
     }, [mappa && mappa.firma, mappa && mappa.nodi && mappa.nodi.length]);
 
-    function vicino(e) {   // la stella più vicina al mouse, entro 14 px
+    function vicino(e) {   // la stella più vicina al mouse (nello schermo), entro 14 px
       const c = tela.current, st = interno.current;
       if (!st.pos || !c) return null;
       const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       let meglio = null, dm = 14 * 14;
       st.nodi.forEach(function (v) {
-        const p = st.pos[v.id], d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+        const p = st.pos[v.id], q = proietta(st.vista, c.clientWidth, c.clientHeight, p.x, p.y);
+        const d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y);
         if (d < dm) { dm = d; meglio = v; }
       });
       return meglio;
+    }
+    function muovi(e) {
+      const st = interno.current;
+      const v = vicino(e);
+      st.hoverId = v ? v.id : null;
+      if (st.trascina) {
+        st.vista.ox = st.trascina.ox + (e.clientX - st.trascina.x);
+        st.vista.oy = st.trascina.oy + (e.clientY - st.trascina.y);
+        st.spostato += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+      }
+      if (st.ridisegna) st.ridisegna();
     }
     function apri(v) {
       interno.current.sceltoId = v.id;
@@ -155,17 +230,22 @@
       : mappa.nodi.length + " stelle · " + mappa.archi.length + " legami (" + mappa.espliciti + " dai link tra le note, " + mappa.semantici + " per somiglianza) · aggiornata alle " + mappa.aggiornato.slice(-5);
     const etichette = { fontSize: "12px", color: "var(--ui-text-secondary, #aab4d8)" };
     return React.createElement("section", { style: props.riquadro },
-      React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+      React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
         React.createElement("div", { style: props.etichetta }, "La costellazione"),
-        mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: ridisegna }, "Ridisegna") : null),
+        React.createElement("div", { style: { display: "flex", gap: "6px" } },
+          mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: function () { const st = interno.current; st.vista = { scala: 1, ox: 0, oy: 0 }; if (st.ridisegna) st.ridisegna(); } }, "Reimposta la vista") : null,
+          mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: ridisegna }, "Ridisegna") : null)),
       React.createElement("p", { style: Object.assign({}, etichette, { margin: "6px 0 8px" }) }, testo),
       React.createElement("canvas", {
         ref: tela,
-        style: { display: "block", width: "100%", height: "340px", cursor: "pointer", borderRadius: "8px" },
-        onMouseMove: function (e) { const v = vicino(e); interno.current.hoverId = v ? v.id : null; },
-        onMouseLeave: function () { interno.current.hoverId = null; },
-        onClick: function (e) { const v = vicino(e); if (v) apri(v); },
+        style: { display: "block", width: "100%", height: "340px", cursor: "grab", borderRadius: "8px", touchAction: "none" },
+        onMouseDown: function (e) { const st = interno.current; st.trascina = { x: e.clientX, y: e.clientY, ox: st.vista.ox, oy: st.vista.oy }; st.spostato = 0; },
+        onMouseMove: muovi,
+        onMouseUp: function () { interno.current.trascina = null; },
+        onMouseLeave: function () { const st = interno.current; st.hoverId = null; st.trascina = null; if (st.ridisegna) st.ridisegna(); },
+        onClick: function (e) { const st = interno.current; if (st.spostato > 4) return; const v = vicino(e); if (v) apri(v); },
       }),
+      React.createElement("p", { style: Object.assign({}, etichette, { margin: "6px 0 0" }) }, "Rotella per ingrandire, trascina per spostarti, clic su una stella per leggerla. Ingrandendo compaiono più nomi."),
       nota ? React.createElement("div", { style: { marginTop: "10px" } },
         React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
           React.createElement("strong", null, nota.titolo || nota.percorso),
