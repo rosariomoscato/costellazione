@@ -2,24 +2,30 @@
 
 **Il tuo Second Brain per i documenti e per le note**, come plugin di [Hermes Agent](https://hermes-agent.nousresearch.com).
 
-Costellazione indicizza una cartella di note Markdown con ricerca semantica locale, le disegna come
-costellazione (una mappa in cui ogni articolo è una stella e i legami sono linee) e risponde alle domande
-con **citazioni**: ogni affermazione rimanda all'articolo da cui viene.
+Costellazione indicizza una cartella di note Markdown con ricerca semantica locale, la disegna come
+costellazione (una mappa in cui ogni nota è una stella e i legami sono linee) e risponde alle domande
+con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
-> **Stato: in sviluppo, Fase 1 (dal 19 dicembre 2026).** Il plugin si installa già da GitHub e la sua scheda
-> offre **ricerca per significato** e **chat con citazioni**. La mappa a costellazione nella scheda, gli
-> strumenti per l'agente e l'installazione guidata del motore arrivano con le prossime fasi. Il registro
-> aggiornato è in [`STATO.md`](STATO.md).
+> **Stato: in sviluppo, Fase 2 (dal 19 dicembre 2026).** Installabile da GitHub, collaudata dall'autore sulla
+> propria installazione: costellazione, ricerca, chat con citazioni e strumenti per l'agente funzionano.
+> Arrivano con le prossime fasi l'installazione guidata del motore di ricerca e la pagina nell'app Desktop.
+> Il registro aggiornato è in [`STATO.md`](STATO.md).
 
-## Cosa fa oggi
+![La costellazione: le note come stelle, i legami come linee](docs/costellazione.png)
 
-- **Cerca**: digitare un concetto e trovare gli articoli che lo trattano, per significato e non per parola esatta.
-- **Chiedi**: una chat che risponde solo con ciò che sta negli articoli, cita le fonti con `[1]`, `[2]`… e le
-  elenca sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove.
+## Cosa fa
+
+- **Guarda**: la costellazione mostra come le note si collegano. Ogni stella è una nota, più grande se è più
+  collegata; i legami vengono dai link dentro le note e dalla somiglianza secondo il motore di ricerca. Passando
+  il mouse si vede il nome, con un clic si legge la nota.
+- **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
+- **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
+  sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove.
+- **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
+  `costellazione_cerca`, `costellazione_chiedi`.
 - **Tutto in locale**: note, indice e modello di embedding restano sul computer.
 
-In arrivo: la costellazione nella scheda (cliccando una stella si apre l'articolo), gli strumenti
-`costellazione_cerca` e `costellazione_chiedi` per l'agente, la pagina nell'app Desktop.
+![La chat risponde con citazioni e fonti](docs/chat-con-citazioni.png)
 
 ## Requisiti
 
@@ -34,17 +40,18 @@ In arrivo: la costellazione nella scheda (cliccando una stella si apre l'articol
 hermes plugins install rosariomoscato/costellazione
 ```
 
-Poi nella dashboard di Hermes: `http://127.0.0.1:<porta>/costellazione`.
+Poi nella dashboard di Hermes: la scheda **Costellazione**, nella barra laterale sotto "Plugins".
 
 ## Configurazione
 
-Senza nulla, il plugin legge la cartella `~/second-brain` e il motore su `http://localhost:8181`. Per
-cambiarli, un file `costellazione.toml` nella cartella di Hermes (`~/.hermes/costellazione.toml`, oppure
+Senza nulla, il plugin legge la cartella `~/second-brain` e il motore su `localhost:8181`. Per cambiarli, un
+file `costellazione.toml` nella cartella di Hermes (`~/.hermes/costellazione.toml`, oppure
 `%HERMES_HOME%\costellazione.toml` su Windows); tutti i campi sono facoltativi:
 
 ```toml
 cartella = "C:/Users/rosar/second-brain"   # dove stanno le note (Markdown)
 qmd_url = "http://localhost:8181/query"    # il motore di ricerca
+collezione = "wiki"       # nome della collezione in QMD che contiene le note
 passaggi = 6          # quanti brani la chat legge
 max_token = 900       # lunghezza massima della risposta
 ```
@@ -62,6 +69,9 @@ python tests/parita_deterministica.py   # identico al servizio da cui e' nato
 python tests/accettazione_ricerca.py    # le 13 domande storiche (serve QMD)
 python tests/accettazione_chat.py       # chat con citazioni (serve la chiave del gateway nel .env di Hermes)
 python tests/configurazione.py          # il file di configurazione
+python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di note
+python tests/mappa.py                   # la costellazione: nodi, legami, firma
+python tests/strumenti.py               # gli strumenti dell'agente, chiamati come li chiama Hermes
 ```
 
 Il nucleo si può installare come pacchetto Python (`pip install .`, nome `costellazione-core`).
@@ -84,5 +94,5 @@ Open core: il nucleo è libero, con licenza [Apache 2.0](LICENSE). I pacchetti v
 ---
 
 *Your Second Brain for documents and notes, as a Hermes Agent plugin. Local semantic search over a folder
-of Markdown notes, a constellation map of how topics connect, and a chat that answers only from your articles,
-with citations. Work in progress, phase 1 since 19 December 2026. Open core, Apache 2.0.*
+of Markdown notes, a constellation map of how notes connect, a chat that answers only from your notes with
+citations, and tools the agent can call. Work in progress, phase 2 since 19 December 2026. Open core, Apache 2.0.*
