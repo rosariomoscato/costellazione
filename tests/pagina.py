@@ -1,0 +1,143 @@
+"""La pagina grande della costellazione: i dati da una cartella qualsiasi, l'HTML, il flusso della chat.
+
+Senza rete: QMD e' sostituito da una funzione finta, il modello da ``ClienteFinto``.
+Uso: python tests/pagina.py
+"""
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+QUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(QUI.parent / "lib"))   # solo lib/: la radice ha tools.py, che oscurerebbe il pacchetto tools di Hermes
+
+import costellazione_core as nucleo  # noqa: E402
+from costellazione_core import api as modulo_api  # noqa: E402
+from costellazione_core.clienti import ClienteFinto  # noqa: E402
+
+esiti = []
+
+
+def controllo(nome, ok, dettaglio=""):
+    esiti.append(bool(ok))
+    print(f"{'OK ' if ok else 'NO '} {nome} {dettaglio}")
+
+
+def eventi(blocchi):
+    """Da una lista di blocchi ``event:``/``data:`` ai nomi degli eventi e ai loro dati."""
+    uscita = []
+    for b in blocchi:
+        nome, dati = "messaggio", []
+        for riga in b.strip("\n").split("\n"):
+            if riga.startswith("event:"):
+                nome = riga[6:].strip()
+            elif riga.startswith("data:"):
+                dati.append(riga[5:].strip())
+        uscita.append((nome, json.loads("\n".join(dati))))
+    return uscita
+
+
+with tempfile.TemporaryDirectory() as cartella:
+    radice = Path(cartella)
+    (radice / "wiki" / "g1").mkdir(parents=True)
+    (radice / "appunti").mkdir()
+    (radice / "wiki" / "g1" / "alfa.md").write_text(
+        "---\ndescription: La prima nota di prova\ntags: [a, b]\n---\n\n# Alfa\n\n"
+        "Paragrafo di **prova**.\n\nVedi [[beta|la beta]] e [[gamma]].\n\n- punto uno\n- punto due\n", encoding="utf-8")
+    (radice / "wiki" / "g1" / "beta.md").write_text("# Beta\n\nSenza frontmatter: la descrizione e' il primo paragrafo, "
+                                                   "abbastanza lungo da valere come descrizione della stella.\n\nLink ad [[alfa]].\n", encoding="utf-8")
+    (radice / "appunti" / "sciolta.md").write_text("# Sciolta\n\nNota in un'altra cartella che linka [[alfa]].\n", encoding="utf-8")
+    env = radice / ".env"
+    env.write_text("", encoding="utf-8")
+    for k in list(os.environ):
+        if k.startswith("SB_"):
+            del os.environ[k]
+    api = nucleo.Api(radice, env)
+
+    # ----- i dati -----
+    d = nucleo.pagina.dati(api, radice)
+    ids = sorted(n["id"] for n in d["nodi"])
+    controllo("dati: gli id sono quelli di classifica (gruppo/articolo dentro wiki/)",
+              ids == ["appunti/sciolta", "g1/alfa", "g1/beta"], f"| {ids}")
+    per_id = {n["id"]: n for n in d["nodi"]}
+    alfa, beta = per_id["g1/alfa"], per_id["g1/beta"]
+    controllo("dati: descrizione dal frontmatter, tag, corpo senza frontmatter",
+              alfa["desc"] == "La prima nota di prova" and alfa["tags"] == ["a", "b"]
+              and not alfa["corpo"].startswith("---") and alfa["corpo"].startswith("# Alfa"), f"| desc={alfa['desc']!r}")
+    controllo("dati: senza frontmatter la descrizione e' il primo paragrafo, senza markup e al massimo 220 caratteri",
+              beta["desc"].startswith("Senza frontmatter") and "**" not in beta["desc"] and "[[" not in beta["desc"] and len(beta["desc"]) <= 220, f"| {beta['desc']!r}")
+    controllo("dati: legami dai wikilink (anche per nome tra cartelle) e link in entrata",
+              d["archi"] == [["appunti/sciolta", "g1/alfa"], ["g1/alfa", "g1/beta"]] and alfa["in"] == 2 and beta["in"] == 1, f"| {d['archi']}")
+    controllo("dati: i correlati sono le stelle (con l'alias tolto); se non esistono restano come scritti",
+              alfa["correlati"] == ["g1/beta", "gamma"] and beta["correlati"] == ["g1/alfa"], f"| {alfa['correlati']} {beta['correlati']}")
+    controllo("dati: gruppi con colore e conteggio (prima il piu' numeroso), nessuna fonte",
+              [w["id"] for w in d["wiki"]] == ["g1", "appunti"] and d["wiki"][0]["n"] == 2
+              and all(w["colore"].startswith("#") and len(w["colore"]) == 7 for w in d["wiki"])
+              and d["fonti"] == [] and d["fonti_archi"] == [] and d["wiki"][0]["nome"] == "g1")
+    controllo("dati: ogni gruppo dei nodi e' nella legenda (serve per il colore)",
+              all(n["wiki"] in {w["id"] for w in d["wiki"]} for n in d["nodi"]) and per_id["appunti/sciolta"]["wiki"] == "appunti")
+
+    # ----- l'HTML -----
+    modello = (QUI.parent / "dashboard" / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
+    pagina = nucleo.pagina.html(modello, d)
+    m = re.search(r"const DATI = (\{.*?\});\s*\n", pagina, re.S)
+    iniettato = json.loads(m.group(1)) if m else {}
+    controllo("html: i dati sono JSON valido dentro la pagina, e il segnaposto e' sparito",
+              len(iniettato.get("nodi", [])) == 3 and "@@DATI@@" not in pagina)
+    controllo("html: l'adattatore delle chiamate sta in testa, prima dello script della pagina",
+              pagina.index("authedFetch") < pagina.index("const DATI = {") and pagina.index("authedFetch") < pagina.index("</head>"))
+    controllo("html: le quattro chiamate della pagina sono tutte deviate",
+              all(x in pagina for x in ["/api/stato", "/api/riscalda", "/api/cerca", "/api/chiedi", "/api/plugins/costellazione/pagina"]))
+    controllo("html: il titolo non parla piu' del second brain personale", "<title>Costellazione</title>" in pagina
+              and "<span>second brain</span>" not in pagina and "<span>le tue note, collegate</span>" in pagina)
+
+    # ----- il flusso della chat -----
+    api.cliente = ClienteFinto()
+    vero_http = modulo_api._http
+
+    def qmd_finto(url, corpo=None, intestazioni=None, timeout=30):
+        if not corpo or not corpo.get("searches"):
+            return {"results": []}
+        return {"results": [{"file": "wiki/g1/alfa.md", "title": "Alfa", "snippet": "snip alfa", "line": 3},
+                            {"file": "wiki/g1/beta.md", "title": "Beta", "snippet": "snip beta", "line": 1}]}
+
+    modulo_api._http = qmd_finto
+    try:
+        flusso = eventi(list(nucleo.pagina.eventi_chat(api, "che cosa dice alfa?", 300)))
+        nomi = [n for n, _ in flusso]
+        controllo("chat: passaggi prima, pezzi poi, fine alla fine", nomi[0] == "passaggi" and "pezzo" in nomi and nomi[-1] == "fine", f"| {nomi}")
+        passaggi = flusso[0][1]
+        controllo("chat: le citazioni hanno id, titolo e percorso (la pagina le mostra e trova la stella)",
+                  [c["id"] for c in passaggi["citazioni"]] == ["g1/alfa", "g1/beta"]
+                  and all(c["n"] and c["titolo"] and c["percorso"] for c in passaggi["citazioni"])
+                  and isinstance(passaggi["tempo_recupero"], (int, float)), f"| {[c['id'] for c in passaggi['citazioni']]}")
+        controllo("chat: ogni citazione corrisponde a una stella dei dati", all(c["id"] in per_id for c in passaggi["citazioni"]))
+        testo = "".join(x["t"] for n, x in flusso if n == "pezzo")
+        fine = flusso[-1][1]
+        controllo("chat: testo arrivato a pezzi e riga finale con modello e secondi", len(testo) > 10 and fine.get("modello") and fine.get("secondi") >= 0)
+        controllo("chat: blocchi nel formato della pagina (event: e data: JSON, separati da una riga vuota)",
+                  all(b.startswith("event: ") and "\ndata: {" in b and b.endswith("\n\n") for b in nucleo.pagina.eventi_chat(api, "alfa", 300)))
+
+        # fuori tema: QMD senza risultati (nessuna nuova risposta del modello rispetto a prima)
+        modulo_api._http = lambda url, corpo=None, intestazioni=None, timeout=30: {"results": []}
+        risposte_prima = len([c for c in api.cliente.chiamate if not c["json_mode"]])
+        flusso = eventi(list(nucleo.pagina.eventi_chat(api, "a che ora apre la farmacia", 300)))
+        risposte = [c for c in api.cliente.chiamate if not c["json_mode"]]
+        controllo("fuori tema: senza_contesto e fine, senza una nuova risposta del modello",
+                  [n for n, _ in flusso] == ["senza_contesto", "fine"] and len(risposte) == risposte_prima and "non copre" in flusso[0][1]["risposta"],
+                  f"| {[n for n, _ in flusso]} | risposte {risposte_prima} -> {len(risposte)}")
+
+        # errore del modello: finisce con l'evento errore, mai un traceback
+        modulo_api._http = qmd_finto
+        api.cliente = None
+        flusso = eventi(list(nucleo.pagina.eventi_chat(api, "che cosa dice alfa?", 300)))
+        controllo("errore del modello: evento errore con un messaggio leggibile, dopo i passaggi",
+                  [n for n, _ in flusso][0] == "passaggi" and [n for n, _ in flusso][-1] == "errore" and "chiave" in flusso[-1][1]["errore"],
+                  f"| {[n for n, _ in flusso]} {flusso[-1][1].get('errore', '')[:60]}")
+    finally:
+        modulo_api._http = vero_http
+
+print(f"\npagina: {sum(esiti)}/{len(esiti)}")
+sys.exit(0 if all(esiti) else 1)

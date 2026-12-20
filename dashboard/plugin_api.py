@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -387,3 +387,57 @@ def _indice_lavoro():
 def stato_indice():
     with _INDICE_SERRATURA:
         return {"ok": True, **_INDICE}
+
+
+# ----- la pagina grande della costellazione: il modello del second brain, con i dati del plugin -----
+
+_PAGINA = {"firma": None, "html": None}
+_PAGINA_SERRATURA = threading.Lock()
+
+
+def _pagina_html():
+    """Il modello (``dashboard/pagina/costellazione-modello.html``) con i dati della cartella configurata.
+    Si ricostruisce solo quando cambiano numero o data delle note (la stessa firma della mappa)."""
+    nucleo = _nucleo()
+    api = _api_nucleo()
+    note = nucleo.mappa.elenco_note(api.radice)
+    firma = nucleo.mappa.firma_cartella(api.radice, note)
+    with _PAGINA_SERRATURA:
+        if _PAGINA["firma"] == firma and _PAGINA["html"]:
+            return _PAGINA["html"]
+    modello = (QUI / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
+    testo = nucleo.pagina.html(modello, nucleo.pagina.dati(api, api.radice))
+    with _PAGINA_SERRATURA:
+        _PAGINA.update(firma=firma, html=testo)
+    return testo
+
+
+@router.get("/pagina")
+def pagina():
+    return HTMLResponse(_pagina_html())
+
+
+@router.get("/pagina/stato")
+def pagina_stato():
+    """La pagina chiede se il servizio c'e': dentro il plugin c'e' sempre."""
+    return {"ok": True}
+
+
+@router.post("/pagina/cerca")
+def pagina_cerca(r: Ricerca):
+    """Stessa ricerca di ``/cerca``; la pagina legge ``snippet`` (singolare) e ``tempo``."""
+    esito = cerca(r)
+    if esito.get("ok"):
+        for voce in (esito.get("articoli") or []) + (esito.get("fonti") or []):
+            if not voce.get("snippet") and voce.get("snippets"):
+                voce["snippet"] = str(voce["snippets"]).strip()[:220]
+    return esito
+
+
+@router.post("/pagina/chiedi")
+def pagina_chiedi(d: Domanda):
+    """La chat come flusso di eventi (passaggi, pezzo…, fine), nel formato che legge la pagina."""
+    api = _api_nucleo()
+    massetto = int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900)
+    return StreamingResponse(_nucleo().pagina.eventi_chat(api, d.domanda, massetto), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
