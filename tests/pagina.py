@@ -92,6 +92,8 @@ with tempfile.TemporaryDirectory() as cartella:
               all(x in pagina for x in ["/api/stato", "/api/riscalda", "/api/cerca", "/api/chiedi", "/api/plugins/costellazione/pagina"]))
     controllo("html: il titolo non parla piu' del second brain personale", "<title>Costellazione</title>" in pagina
               and "<span>second brain</span>" not in pagina and "<span>le tue note, collegate</span>" in pagina)
+    controllo("html: la firma resta dell'autore, senza il motto personale",
+              "Rosario Moscato</a> · Apache 2.0" in pagina and "handcrafted by a human" not in pagina)
 
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()

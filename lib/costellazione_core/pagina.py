@@ -151,8 +151,11 @@ def html(modello, dati_pagina):
     testo = json.dumps(dati_pagina, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     pagina = modello.replace("@@DATI@@", testo, 1)
     pagina = pagina.replace("<title>Costellazione · second brain</title>", "<title>Costellazione</title>", 1)
-    # nel prodotto il sottotitolo non parla del "second brain" personale
+    # nel prodotto il sottotitolo non parla del "second brain" personale, e la firma resta dell'autore senza il suo motto
     pagina = pagina.replace("<h1>Costellazione<span>second brain</span></h1>", "<h1>Costellazione<span>le tue note, collegate</span></h1>", 1)
+    pagina = re.sub(r'<p id="firma">.*?</p>',
+                    '<p id="firma"><a href="https://rosmoscato.xyz" target="_blank" rel="noopener noreferrer">Rosario Moscato</a> · Apache 2.0<br>'
+                    'ricerca e chat locali: i documenti restano sul tuo computer</p>', pagina, count=1, flags=re.S)
     return pagina.replace("<head>", "<head>" + ADATTATORE, 1)
 
 

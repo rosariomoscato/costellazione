@@ -7,10 +7,91 @@ Il modello e' quello configurato in Hermes, senza chiavi nostre (``ClienteHermes
 from __future__ import annotations
 
 import os
+import re
+import time
 from pathlib import Path
 
 from . import config
 from .api import Api
+
+# ----- stima del tempo di indicizzazione -----
+# Misura del 20/12/2026 sul PC di Ros (senza GPU): 28 chunks in 16m16s = 35 s per chunk, con Qwen3-Embedding-0.6B Q8.
+# Con una GPU e' una stima (da misurare su una macchina vera prima di darla per certa).
+SECONDI_PER_BLOCCO = {"cpu": 35.0, "gpu": 1.0}
+BLOCCHI_PER_DOCUMENTO = 4.1          # 506 vettori su 123 note
+
+
+def durata(secondi):
+    """Un tempo in parole: ``45 s``, ``7 min``, ``1 h e 10 min``, ``3 ore``."""
+    secondi = int(round(secondi))
+    if secondi < 60:
+        return f"{secondi} s"
+    minuti = secondi // 60
+    if minuti < 60:
+        return f"{minuti} min"
+    ore, resto = divmod(minuti, 60)
+    if ore >= 5:
+        return f"{ore} ore"
+    return f"{ore} h" + (f" e {resto} min" if resto else "")
+
+
+def leggi_doctor(testo):
+    """L'output di ``qmd doctor``: dispositivo, core matematici, documenti con vettore, documenti da ricalcolare.
+
+    Il messaggio \"N unique hashes need vectors\" di ``qmd update`` conta impronte di contenuto, non documenti (il
+    20/12/2026 parlava di 123 hash e il lavoro vero era 3 documenti): il numero buono e' quello di ``doctor``.
+    """
+    basso = testo.lower()
+    if re.search(r"running on cpu|cpu forced|no gpu acceleration", basso):
+        dispositivo = "cpu"
+    elif re.search(r"running on (gpu|metal|cuda|vulkan)|device mode: (gpu|metal|cuda|vulkan)", basso):
+        dispositivo = "gpu"
+    else:
+        dispositivo = "sconosciuto"
+    m = re.search(r"(\d+)\s+math cores", testo)
+    core = int(m.group(1)) if m else None
+    m = re.search(r"(\d+)\s+docs on current fingerprint", testo)
+    documenti = int(m.group(1)) if m else None
+    if "all active documents match current fingerprint" in testo:
+        da_calcolare = 0
+    else:
+        m = re.search(r"embedding freshness:.*?(\d+)\s+doc", testo)
+        da_calcolare = int(m.group(1)) if m else None
+    m = re.search(r"device probe:.*?\. Next: ([^\n]+)", testo)
+    return {"dispositivo": dispositivo, "core": core, "documenti": documenti, "da_calcolare": da_calcolare,
+            "suggerimento": (m.group(1).strip()[:200] if m else "")}
+
+
+def stima_indicizzazione(documenti, dispositivo, da_calcolare=None):
+    """Quanto ci vorra' a calcolare i vettori: {documenti, secondi, testo}. ``secondi`` None se non stimabile."""
+    n = int(da_calcolare if da_calcolare is not None else (documenti or 0))
+    if n <= 0:
+        return {"documenti": 0, "secondi": 0, "testo": "nessun vettore da ricalcolare: qualche decina di secondi"}
+    per_blocco = SECONDI_PER_BLOCCO.get(dispositivo)
+    if per_blocco is None:
+        return {"documenti": n, "secondi": None, "testo": f"{n} documenti da ricalcolare: tempo non stimabile (dispositivo sconosciuto)"}
+    secondi = round(n * BLOCCHI_PER_DOCUMENTO * per_blocco)
+    if dispositivo == "cpu":
+        testo = (f"{n} documenti da ricalcolare: circa {durata(secondi)} su CPU ({int(per_blocco)} s per blocco, misurato su un PC "
+                 "senza GPU; con una GPU pochi minuti)")
+    else:
+        testo = f"{n} documenti da ricalcolare: circa {durata(secondi)} con la GPU (stima)"
+    return {"documenti": n, "secondi": secondi, "testo": testo}
+
+
+def diagnosi(qmd, env, cartella_lavoro=None, timeout=90):
+    """``qmd doctor`` letto in cifre, con la stima del tempo: {ok, dispositivo, core, documenti, da_calcolare, stima, suggerimento}."""
+    import subprocess
+
+    if not qmd.get("ok"):
+        return {"ok": False, "errore": "QMD non trovato"}
+    try:
+        r = subprocess.run(qmd["comando"] + ["doctor"], capture_output=True, text=True, errors="replace", timeout=timeout,
+                           env=env, cwd=cartella_lavoro)
+        letto = leggi_doctor((r.stdout or "") + "\n" + (r.stderr or ""))
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {e}"[:200]}
+    return {"ok": True, **letto, "stima": stima_indicizzazione(letto["documenti"], letto["dispositivo"], letto["da_calcolare"])}
 
 
 def casa_hermes():
@@ -170,10 +251,17 @@ def aggiorna_indice(qmd, env, riga=None, cartella_lavoro=None, timeout=3600):
         processo.wait(timeout=timeout)
         return righe, processo.returncode
 
+    inizio = time.time()
     righe, codice = lancia(["update"])
-    if codice == 0 and any("need vectors" in r or "qmd embed" in r for r in righe):
+    secondi = {"update": round(time.time() - inizio)}
+    if codice == 0 and any("need vectors" in r or "qmd embed" in r for r in righe):   # solo l'output di qmd: le righe nostre passano dal callback
         if riga:
-            riga("→ qmd embed: calcolo i vettori (può metterci qualche minuto)…")
+            riga("→ qmd embed: calcolo i vettori (su una macchina senza GPU può metterci molto)…")
+            riga("  (il numero di \"hash\" detto da QMD non sono documenti: quello vero è nell'ultima riga, \"Embedded … from N documents\")")
+        inizio = time.time()
         altre, codice = lancia(["embed"])
         righe += altre
-    return {"ok": codice == 0, "codice": codice, "righe": righe[-60:]}
+        secondi["embed"] = round(time.time() - inizio)
+        if riga:
+            riga(f"  vettori calcolati in {durata(secondi['embed'])}")
+    return {"ok": codice == 0, "codice": codice, "righe": righe[-60:], "secondi": secondi}

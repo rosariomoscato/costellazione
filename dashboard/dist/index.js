@@ -268,15 +268,29 @@
     const [messaggio, setMessaggio] = hooks.useState(null);
     const [copiato, setCopiato] = hooks.useState("");
     const giaScritti = hooks.useRef(false);
+    const [diag, setDiag] = hooks.useState(null);            // CPU o GPU, documenti da ricalcolare, stima del tempo
+    const [inCorsoDa, setInCorsoDa] = hooks.useState(null);  // quando e' partita l'indicizzazione (per i minuti trascorsi)
+    const [adesso, setAdesso] = hooks.useState(Date.now());
+
+    hooks.useEffect(function () {   // qmd doctor impiega qualche secondo: si chiede a parte, una volta
+      api("/diagnosi").then(function (d) { setDiag(d && d.ok && d.diagnosi ? d.diagnosi : { ok: false }); })
+        .catch(function () { setDiag({ ok: false }); });
+    }, []);
 
     function carica() {
       api("/impostazioni").then(function (m) {
         setImp(m);
         if (!giaScritti.current) { setCartella(m.cartella || ""); setCollezione(m.collezione || ""); giaScritti.current = true; }
+        setInCorsoDa(function (v) { return m.indice && m.indice.stato === "in_corso" ? (v || Date.now()) : null; });
         if (m.indice && m.indice.stato === "in_corso") setTimeout(carica, 1500);
       }).catch(function (e) { setImp({ ok: false, errore: String(e) }); });
     }
     hooks.useEffect(function () { carica(); }, []);
+    hooks.useEffect(function () {   // l'orologio dei minuti trascorsi corre solo mentre indicizza
+      if (!inCorsoDa) return;
+      const t = setInterval(function () { setAdesso(Date.now()); }, 5000);
+      return function () { clearInterval(t); };
+    }, [!!inCorsoDa]);
 
     function salva(quale) {
       const corpo = quale === "cartella" ? { cartella: cartella } : { collezione: collezione };
@@ -289,6 +303,7 @@
     }
     function lanciaIndicizza() {
       api("/indicizza", { method: "POST" }).then(function () {
+        setInCorsoDa(Date.now());
         setImp(Object.assign({}, imp, { indice: { stato: "in_corso", righe: [], errore: null } }));
         setTimeout(carica, 1200);
       }).catch(function (e) { setMessaggio({ ok: false, testo: String(e) }); });
@@ -311,6 +326,9 @@
         React.createElement("div", { style: riga }, segno(imp.node.ok), React.createElement("span", null, "Node 22 o superiore"), React.createElement("span", { style: secondario }, imp.node.versione || "non trovato")),
         React.createElement("div", { style: riga }, segno(imp.qmd.ok), React.createElement("span", null, "QMD (il motore di ricerca)"), React.createElement("span", { style: secondario }, imp.qmd.versione || "non trovato")),
         React.createElement("div", { style: riga }, segno(imp.motore.ok), React.createElement("span", null, "Motore in esecuzione"), React.createElement("span", { style: secondario }, imp.motore.ok ? imp.motore.url + (imp.motore.tempo ? " · " + imp.motore.tempo + " s" : "") : "non risponde: " + (imp.motore.errore || ""))),
+        React.createElement("div", { style: riga }, segno(!diag || !diag.ok ? true : diag.dispositivo !== "cpu"), React.createElement("span", null, "Velocità del calcolo dei vettori"),
+          React.createElement("span", { style: diag && diag.ok && diag.dispositivo === "cpu" ? Object.assign({}, secondario, { color: "#f2b35c" }) : secondario, title: diag && diag.suggerimento ? diag.suggerimento : "" },
+            !diag ? "… (controllo in corso: può metterci un paio di minuti)" : !diag.ok ? "non determinata" : diag.dispositivo === "cpu" ? "CPU" + (diag.core ? " (" + diag.core + " core matematici): lenta senza GPU" : " (lenta senza GPU)") : diag.dispositivo === "gpu" ? "GPU: pochi minuti anche per archivi grandi" : "dispositivo sconosciuto")),
         React.createElement("div", { style: riga }, segno(imp.note > 0), React.createElement("span", null, "Cartella delle note"), React.createElement("span", { style: secondario }, imp.cartella + " · " + imp.note + " file Markdown · collezione \"" + imp.collezione + "\" · configurazione: " + imp.sorgente + (imp.sorgente === "file" ? " (" + imp.file_configurazione + ")" : "")))),
       React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "10px" } },
         React.createElement("div", null,
@@ -324,10 +342,12 @@
             React.createElement("input", { value: collezione, style: { flex: "1", padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--ui-stroke-secondary, #2a3350)", background: "transparent", color: "inherit", fontSize: "13px" }, onChange: function (e) { setCollezione(e.target.value); } }),
             React.createElement("button", { style: props.bottone, onClick: function () { salva("collezione"); } }, "Salva la collezione")))),
       messaggio ? React.createElement("p", { style: { fontSize: "13px", color: messaggio.ok ? "#8be9b3" : "#ff8fa3", margin: "8px 0 0" } }, messaggio.testo) : null,
+      diag && diag.ok && ind.stato !== "in_corso" ? React.createElement("p", { style: { fontSize: "12px", margin: "10px 0 0", color: "var(--ui-text-secondary, #aab4d8)" } },
+        "Prima di indicizzare: " + diag.stima.testo + (diag.documenti ? " · " + diag.documenti + " documenti con il vettore aggiornato" : "") + ". QMD ricalcola solo i documenti cambiati.") : null,
       React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center", marginTop: "12px" } },
         React.createElement("button", { style: props.bottone, onClick: lanciaIndicizza, disabled: ind.stato === "in_corso" }, ind.stato === "in_corso" ? "Indicizzazione in corso…" : "Indicizza la cartella"),
         React.createElement("button", { style: props.bottone, onClick: function () { giaScritti.current = true; carica(); } }, "Verifica di nuovo"),
-        React.createElement("span", { style: secondario }, ind.stato === "pronta" ? "Indice aggiornato." : ind.stato === "errore" ? "Errore: " + (ind.errore || "") : ind.stato === "in_corso" ? (ind.righe && ind.righe.length ? ind.righe[ind.righe.length - 1] : "avvio…") : "Aggiorna l'indice dopo aver cambiato le note. Primo avvio: scarica il modello, pochi minuti.")),
+        React.createElement("span", { style: secondario }, ind.stato === "pronta" ? "Indice aggiornato." + (ind.secondi && ind.secondi.embed ? " Vettori calcolati in " + Math.round(ind.secondi.embed / 60) + " min." : "") : ind.stato === "errore" ? "Errore: " + (ind.errore || "") : ind.stato === "in_corso" ? (inCorsoDa ? "in corso da " + Math.max(0, Math.round((adesso - inCorsoDa) / 60000)) + " min · " : "") + (ind.righe && ind.righe.length ? ind.righe[ind.righe.length - 1] : "avvio…") : "Aggiorna l'indice dopo aver cambiato le note. Primo avvio: scarica il modello, pochi minuti.")),
       ind.righe && ind.righe.length ? React.createElement("pre", { style: Object.assign({}, props.codice, { maxHeight: "140px", overflow: "auto", marginTop: "8px" }) }, ind.righe.join("\n")) : null,
       React.createElement("details", { style: { marginTop: "10px" } },
         React.createElement("summary", { style: Object.assign({}, secondario, { cursor: "pointer" }) }, "Comandi da copiare, se preferisci fare a mano"),
