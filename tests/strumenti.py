@@ -34,15 +34,17 @@ controllo("stato: configurazione", s.get("configurazione", {}).get("sorgente") i
 api = strumenti._api()
 api.cliente = None
 
-# cerca: argomenti mancanti e domanda vera
-r = json.loads(strumenti.cerca())
+# cerca: contratto dei plugin (dizionario in prima posizione), argomenti mancanti e domanda vera
+r = json.loads(strumenti.cerca({}))
 controllo("cerca: senza domanda risponde ok=false", r.get("ok") is False and "domanda" in r.get("errore", ""))
-r = json.loads(strumenti.cerca(domanda="che differenza c'è tra l'effetto ELIZA e il test di Turing", limite=3))
+r = json.loads(strumenti.cerca({"domanda": "che differenza c'è tra l'effetto ELIZA e il test di Turing", "limite": 3}))
 titoli = [a.get("titolo", "") for a in r.get("articoli", [])]
-controllo("cerca: al massimo 3 articoli, giusti in testa", r.get("ok") and len(titoli) <= 3 and any("eliza" in t.lower() for t in titoli[:3]), f"| {titoli[:3]} | {r.get('tempo')} s")
+controllo("cerca (handler(args)): al massimo 3 articoli, giusti in testa", r.get("ok") and len(titoli) <= 3 and any("eliza" in t.lower() for t in titoli[:3]), f"| {titoli[:3]} | {r.get('tempo')} s")
+r = json.loads(strumenti.cerca(domanda="effetto ELIZA", limite=2))
+controllo("cerca (parole chiave): accettato anche dal codice", r.get("ok") and len(r.get("articoli", [])) <= 2)
 
 # chiedi: risposta con citazioni e fonti
-r = json.loads(strumenti.chiedi(domanda="che cosa dice Forma Mentis sulla comprensione"))
+r = json.loads(strumenti.chiedi({"domanda": "che cosa dice Forma Mentis sulla comprensione"}))
 import re
 cit = sorted(set(int(n) for n in re.findall(r"\[(\d+)\]", r.get("risposta") or "")))
 controllo("chiedi: risposta, fonti e citazioni valide", r.get("ok") and r.get("fonti") and cit and all(1 <= n <= len(r["fonti"]) for n in cit),

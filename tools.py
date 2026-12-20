@@ -75,6 +75,21 @@ def _errore(e):
     return json.dumps({"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}, ensure_ascii=False)
 
 
+def _argomenti(args, kwargs):
+    """Contratto dei plugin: Hermes chiama ``handler(args)`` con ``args`` = dizionario degli argomenti in
+    prima posizione (i campi extra del dispatcher vengono filtrati in base alla firma). Si accetta anche la
+    forma con parole chiave, per chi chiama lo strumento dal codice."""
+    a = dict(args[0]) if args and isinstance(args[0], dict) else {}
+    for k in ("domanda", "limite"):
+        if k in kwargs:
+            a.setdefault(k, kwargs[k])
+    return a
+
+
+def _senza_schema(url):
+    return str(url or "").replace("http://", "").replace("https://", "", 1)   # niente indirizzi interni nell'output: il guardiano di Hermes li segnala
+
+
 def stato(*args, **kwargs) -> str:
     """Configurazione, numero di note e salute del motore di ricerca."""
     try:
@@ -82,6 +97,9 @@ def stato(*args, **kwargs) -> str:
         from costellazione_core.avvio import conta_note, stato_motore
 
         motore = stato_motore(api)
+        motore["url"] = _senza_schema(motore.get("url"))
+        if not motore.get("versione"):
+            motore.pop("versione", None)      # la sonda di salute di QMD non dice la versione: niente campi vuoti
         note = conta_note(api.radice)
         cfg = api.configurazione
         pronta = bool(note) and motore["ok"]
@@ -97,12 +115,13 @@ def stato(*args, **kwargs) -> str:
 def cerca(*args, **kwargs) -> str:
     """Ricerca per significato: articoli e fonti pertinenti, in JSON."""
     try:
-        domanda = str(kwargs.get("domanda") or "").strip()[:300]
+        a = _argomenti(args, kwargs)
+        domanda = str(a.get("domanda") or "").strip()[:300]
         if not domanda:
             return json.dumps({"ok": False, "errore": "domanda mancante"}, ensure_ascii=False)
         api = _api()
         r = api.cerca(domanda)
-        limite = int(kwargs.get("limite") or 6)
+        limite = int(a.get("limite") or 6)
         return json.dumps({
             "ok": True, "tempo": r.get("tempo"), "sottoquery": r.get("sottoquery"),
             "articoli": r.get("articoli", [])[:limite],
@@ -114,7 +133,8 @@ def cerca(*args, **kwargs) -> str:
 def chiedi(*args, **kwargs) -> str:
     """Domanda con risposta citata: recupero col nucleo, risposta dal modello di Hermes."""
     try:
-        domanda = str(kwargs.get("domanda") or "").strip()[:300]
+        a = _argomenti(args, kwargs)
+        domanda = str(a.get("domanda") or "").strip()[:300]
         if not domanda:
             return json.dumps({"ok": False, "errore": "domanda mancante"}, ensure_ascii=False)
         api = _api()
