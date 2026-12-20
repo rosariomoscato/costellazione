@@ -14,8 +14,9 @@
 - [x] **La costellazione nella scheda**: 114 stelle e 256 legami sul second brain di Ros in 5 s (163 dai link tra le note, 93 dai vicini di QMD); costruzione in background con avanzamento, risultato conservato finché le note non cambiano (`cache/costellazione-mappa.json`), bottone "Ridisegna"; clic su una stella = anteprima della nota + "Cerca questa nota". Vista in un browser vero: si disegna, si clicca, si legge
 - [x] Incognita C chiusa da Ros (20/12): QMD accettato come dipendenza del prodotto
 - [x] Scheda nella barra laterale: **c'è**, in fondo sotto "Plugins" (verificato nel browser); nella dashboard di Ros era solo fuori vista
-- [ ] Installazione di QMD e indicizzazione guidate dalla scheda (controllo di Node 22, comandi da copiare, "Verifica", "Indicizza")
-- [ ] Scelta della cartella delle note dall'interfaccia (oggi: file `costellazione.toml` o variabile d'ambiente)
+- [x] **Installazione guidata nella scheda**: lista di controllo (Node 22+, QMD, motore in esecuzione, cartella con numero di note), comandi da copiare solo per quello che manca, cartella e collezione salvabili dall'interfaccia (scritte nel file di configurazione conservando le altre chiavi), bottone "Indicizza" (update e, se servono, embed) in background con l'output riga per riga. Test **13/13**; provata nel browser (4 controlli ✓, cartella inesistente rifiutata). Commit `044b787`
+- [x] Scelta della cartella delle note dall'interfaccia (campo di testo e "Salva la cartella", nel riquadro qui sopra)
+- [ ] Criterio di fine Fase 2: prova su un **profilo Hermes pulito** con una cartella di note nuova: il prodotto funziona in dieci minuti senza manuale (con `HERMES_HOME` temporaneo e la dashboard isolata)
 - [ ] Rifinitura della mappa: zoom e trascinamento, etichette soppresse dove si accavallano (giudizio sull'immagine: buono, centro affollato)
 
 ### Relazione finale del giorno zero
@@ -70,6 +71,7 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 20/12/2026 | Fase 2: la costellazione nella scheda | 114 stelle, 256 legami in 5 s; costruzione in background, risultato conservato, stelle cliccabili; vista e provata nel browser; commit `d961c1c` |
 | 20/12/2026 | Fase 2: **collaudo di Ros** (7 passi) | costellazione nella sua dashboard (114/256); clic su stella e "Cerca questa nota" ok; chat `glm-5.4` recupero **2,91 s**; voce "Costellazione" in fondo alla barra e apre la scheda; `costellazione_stato` e `costellazione_cerca` chiamati dall'agente (3,16 s, 5 articoli). Due difetti trovati da lui e chiusi: handler(args) dei plugin (commit `5300456`) e gateway che non ricarica `tools.py` (disable/enable) |
 | 20/12/2026 | Documenti e schermate | README riscritto (cosa fa oggi, requisiti, installazione, configurazione con `collezione`, sette test); due schermate scattate dal browser e verificate: `docs/costellazione.png`, `docs/chat-con-citazioni.png`; piano con l'avanzamento e la scheda del catalogo (`image`, `screenshots`) |
+| 20/12/2026 | Fase 2: installazione guidata | riquadro "Configurazione e installazione": controlli di Node, QMD e motore; comandi da copiare; cartella e collezione salvabili dal file di configurazione; "Indicizza" in background (update + embed se servono) con output riga per riga. Test 13/13; provata nel browser. Nota: `qmd update` lanciato a mano alle 17:40 ha toccato l'**indice** di QMD di Ros (manutenzione ordinaria, note intatte, ricerca vettoriale verificata); `qmd embed` (123 vettori da ricalcolare) non lanciato: serve il suo via. Commit `044b787` |
 
 ## Decisioni prese
 
