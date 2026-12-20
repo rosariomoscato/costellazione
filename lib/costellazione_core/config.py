@@ -25,6 +25,7 @@ NOMI = {   # nome nel file -> variabile che il nucleo legge
     "qmd_url": "SB_QMD_URL",
     "qmd_health": "SB_QMD_HEALTH",
     "collezione": "SB_QMD_COLLEZIONE",
+    "qmd_ambiente": "SB_QMD_AMBIENTE",
     "passaggi": "SB_CHIEDI_PASSAGGI",
     "max_token": "SB_CHIEDI_MAX_TOKEN",
     "caratteri": "SB_CHIEDI_CARATTERI",
@@ -80,3 +81,26 @@ def carica(percorso=None):
     if sconosciuti:
         cfg.avvisi.append("chiavi ignorate: " + ", ".join(sconosciuti))
     return cfg
+
+
+def scrivi(valori, percorso=None):
+    """Scrive nel file le chiavi date (nomi leggibili: ``cartella``, ``collezione``...), conservando le altre
+    righe e i commenti. Le stringhe fra virgolette, i numeri senza. Ritorna il percorso scritto."""
+    import re
+
+    percorso = Path(percorso) if percorso else percorso_predefinito()
+    righe = percorso.read_text(encoding="utf-8").splitlines() if percorso.is_file() else []
+    for chiave, valore in valori.items():
+        if valore is None:
+            continue
+        linea = f"{chiave} = {int(valore)}" if isinstance(valore, int) or (isinstance(valore, str) and valore.isdigit()) \
+            else f'{chiave} = "{str(valore).replace(chr(34), "")}"'
+        for i, r in enumerate(righe):
+            if re.match(rf"\s*{re.escape(chiave)}\s*=", r):
+                righe[i] = linea
+                break
+        else:
+            righe.append(linea)
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    percorso.write_text("\n".join(righe) + "\n", encoding="utf-8")
+    return percorso

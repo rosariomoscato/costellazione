@@ -263,3 +263,119 @@ def nota(percorso: str = ""):
         return {"ok": True, "percorso": relativo, "testo": testo}
     except Exception as e:
         return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
+# ----- installazione guidata: controlli, comandi da copiare, cartella, indicizzazione -----
+
+class Cartella(BaseModel):
+    cartella: str
+
+
+class Collezione(BaseModel):
+    collezione: str
+
+
+_INDICE = {"stato": "ferma", "righe": [], "errore": None}
+_INDICE_SERRATURA = threading.Lock()
+_VERSIONI_QMD = {}
+
+
+def _impostazioni():
+    api = _api_nucleo()
+    avvio = _nucleo().avvio
+    nodo, qmd = avvio.node_info(), avvio.trova_qmd()
+    chiave = tuple(qmd["comando"] or [])
+    if qmd["ok"] and chiave not in _VERSIONI_QMD:
+        _VERSIONI_QMD[chiave] = avvio.versione_qmd(qmd)      # costa un avvio di Node: si legge una volta sola
+    motore = avvio.stato_motore(api)
+    motore["url"] = str(motore.get("url") or "").replace("http://", "").replace("https://", "", 1)
+    with _INDICE_SERRATURA:
+        indice = dict(_INDICE)
+    return {
+        "ok": True,
+        "node": {"ok": nodo["ok"], "versione": nodo["versione"], "percorso": nodo["percorso"]},
+        "qmd": {"ok": qmd["ok"], "versione": _VERSIONI_QMD.get(chiave), "origine": qmd["origine"]},
+        "motore": motore,
+        "collezione": api.opzione("SB_QMD_COLLEZIONE").split(",")[0].strip(),
+        "cartella": str(api.radice),
+        "note": avvio.conta_note(api.radice),
+        "file_configurazione": api.configurazione.percorso,
+        "sorgente": api.configurazione.sorgente,
+        "comandi": avvio.comandi_guida(str(api.radice), api.opzione("SB_QMD_COLLEZIONE").split(",")[0].strip(),
+                                       qmd["ok"], motore["ok"], nodo["ok"]),
+        "indice": indice,
+    }
+
+
+@router.get("/impostazioni")
+def impostazioni():
+    try:
+        return _impostazioni()
+    except Exception as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
+@router.post("/impostazioni/cartella")
+def imposta_cartella(c: Cartella):
+    """Sceglie la cartella delle note: la controlla, la scrive nel file di configurazione (le altre chiavi
+    restano) e butta l'istanza del nucleo, che alla prossima chiamata si rilegge."""
+    global _NUCLEO_API
+    avvio = _nucleo().avvio
+    valida, dettaglio = avvio.cartella_valida(c.cartella)
+    if not valida:
+        return {"ok": False, "errore": dettaglio}
+    percorso = _nucleo().config.scrivi({"cartella": dettaglio})
+    _NUCLEO_API = None
+    return {"ok": True, "file": str(percorso), "cartella": dettaglio}
+
+
+@router.post("/impostazioni/collezione")
+def imposta_collezione(c: Collezione):
+    global _NUCLEO_API
+    import re
+
+    nome = re.sub(r"[^A-Za-z0-9_-]", "", c.collezione or "")[:40]
+    if not nome:
+        return {"ok": False, "errore": "nome della collezione non valido: lettere, numeri, - e _"}
+    percorso = _nucleo().config.scrivi({"collezione": nome})
+    _NUCLEO_API = None
+    return {"ok": True, "file": str(percorso), "collezione": nome}
+
+
+@router.post("/indicizza")
+def indicizza():
+    """Aggiorna l'indice (e i vettori, se servono) in background: l'output arriva riga per riga da /indicizza."""
+    with _INDICE_SERRATURA:
+        if _INDICE["stato"] == "in_corso":
+            return {"ok": True, "stato": "in_corso"}
+        _INDICE.update(stato="in_corso", righe=[], errore=None)
+    threading.Thread(target=_indice_lavoro, daemon=True).start()
+    return {"ok": True, "stato": "in_corso"}
+
+
+def _indice_lavoro():
+    try:
+        api = _api_nucleo()
+        avvio = _nucleo().avvio
+        qmd = avvio.trova_qmd()
+        if not qmd["ok"]:
+            raise RuntimeError("QMD non trovato: installalo con i comandi qui sopra, poi ripremi Indicizza")
+
+        def riga(testo):
+            with _INDICE_SERRATURA:
+                _INDICE["righe"] = (_INDICE["righe"] + [testo])[-80:]
+
+        esito = avvio.aggiorna_indice(qmd, avvio.ambiente_qmd(api), riga=riga,
+                                      cartella_lavoro=(avvio.casa_hermes() / "tools" / "qmd") if qmd["locale"] else None)
+        with _INDICE_SERRATURA:
+            _INDICE.update(stato="pronta" if esito["ok"] else "errore",
+                           errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}")
+    except Exception as e:
+        with _INDICE_SERRATURA:
+            _INDICE.update(stato="errore", errore=f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
+
+
+@router.get("/indicizza")
+def stato_indice():
+    with _INDICE_SERRATURA:
+        return {"ok": True, **_INDICE}
