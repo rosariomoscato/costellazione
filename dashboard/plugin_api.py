@@ -416,6 +416,8 @@ def diagnosi():
 
 _PAGINA = {"firma": None, "html": None}
 _PAGINA_SERRATURA = threading.Lock()
+_RISCALDO = {"quando": 0.0}
+_RISCALDO_SERRATURA = threading.Lock()
 
 
 def _pagina_html():
@@ -443,6 +445,30 @@ def pagina():
 @router.get("/pagina/stato")
 def pagina_stato():
     """La pagina chiede se il servizio c'e': dentro il plugin c'e' sempre."""
+    return {"ok": True}
+
+
+@router.post("/pagina/riscalda")
+def pagina_riscalda():
+    """Scalda il percorso ausiliario di Hermes e il motore di ricerca: la prima chiamata di un processo nuovo e' lenta
+    (trenta secondi e piu'). Risponde subito e lavora in un filo; non ripete se e' passato meno di mezzo minuto."""
+    import time
+
+    with _RISCALDO_SERRATURA:
+        recente = time.time() - _RISCALDO["quando"] < 30
+        _RISCALDO["quando"] = time.time()
+    if not recente:
+        def scalda():
+            try:
+                api = _api_nucleo()
+                try:
+                    api.costruisci("riscaldamento del motore di ricerca")
+                except Exception:
+                    pass
+                api.qmd({"lex": "riscaldamento", "vec": "riscaldamento del motore"})
+            except Exception:
+                pass
+        threading.Thread(target=scalda, daemon=True).start()
     return {"ok": True}
 
 

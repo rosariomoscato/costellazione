@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
@@ -124,6 +125,8 @@ with tempfile.TemporaryDirectory() as cartella:
               all(fatte.values()), f"| {fatte}")
     controllo("html: l'adattatore sa aprire i file e scaricare le immagini firmate",
               "__COST_FILE" in pagina and "__COST_IMMAGINE" in pagina and "allow-forms" not in pagina)
+    controllo("html: la pagina scalda il motore appena aperta e sa mostrare il tempo mentre il modello scrive",
+              "/riscalda" in pagina and "ev === 'attesa'" in pagina and "scrivo la risposta…" in pagina)
 
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()
@@ -151,6 +154,22 @@ with tempfile.TemporaryDirectory() as cartella:
         controllo("chat: testo arrivato a pezzi e riga finale con modello e secondi", len(testo) > 10 and fine.get("modello") and fine.get("secondi") >= 0)
         controllo("chat: blocchi nel formato della pagina (event: e data: JSON, separati da una riga vuota)",
                   all(b.startswith("event: ") and "\ndata: {" in b and b.endswith("\n\n") for b in nucleo.pagina.eventi_chat(api, "alfa", 300)))
+
+        # il tempo visibile: con un modello lento arriva un evento "attesa" al secondo, poi il pezzo e la fine
+        class ClienteLento(ClienteFinto):
+            def completa(self, messaggi, max_tokens, json_mode=False, scopo="chat"):
+                if not json_mode:
+                    time.sleep(2.4)
+                return super().completa(messaggi, max_tokens, json_mode=json_mode, scopo=scopo)
+
+        api.cliente = ClienteLento()
+        flusso = eventi(list(nucleo.pagina.eventi_chat(api, "che cosa dice alfa?", 300)))
+        nomi = [n for n, _ in flusso]
+        attese = [x["s"] for n, x in flusso if n == "attesa"]
+        controllo("tempo visibile: mentre il modello scrive arriva un evento attesa al secondo, poi il pezzo e la fine",
+                  nomi[0] == "passaggi" and 1 <= len(attese) <= 4 and attese == sorted(attese) and "pezzo" in nomi
+                  and nomi[-1] == "fine" and nomi.index("attesa") < nomi.index("pezzo"), f"| {nomi} {attese}")
+        api.cliente = ClienteFinto()
 
         # fuori tema: QMD senza risultati (nessuna nuova risposta del modello rispetto a prima)
         modulo_api._http = lambda url, corpo=None, intestazioni=None, timeout=30: {"results": []}

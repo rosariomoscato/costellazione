@@ -2,7 +2,7 @@
 
 > Il secondo cervello di chi lavora con documenti e note, come plugin di Hermes.
 > Questo è il piano di riferimento. Il registro di ciò che è fatto e di ciò che resta è in `STATO.md`.
-> Aggiornato il 19 dicembre 2026.
+> Aggiornato il 21 dicembre 2026.
 
 ## 1. Le decisioni già prese
 
@@ -39,7 +39,7 @@
 |---|---|---|
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
-| 2. Plugin | **in corso**: fatti strumenti, nucleo generico, costellazione nella scheda, collaudo di Ros; restano installazione guidata di QMD, scelta della cartella dall'interfaccia, rifinitura della mappa | dal 20/12/2026 |
+| 2. Plugin | **quasi completa**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, tempo visibile nella chat; restano il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) e l'attesa della chat (risposta a pezzi o senza ragionamento) | 19/12 - 21/12/2026 |
 | 3. App Desktop | da fare | |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
@@ -73,6 +73,18 @@ Estrarre da `serve_static.py` il pacchetto `costellazione-core`, senza cambiare 
 - installazione di QMD e indicizzazione guidata dalla scheda;
 - scheda della dashboard: mappa, ricerca, chat, stato;
 - criterio: su un profilo Hermes pulito, con una cartella di note, il prodotto funziona in dieci minuti senza leggere un manuale.
+
+Fatto nella notte tra il 20 e il 21/12 (lavoro autonomo):
+
+- la **pagina grande della costellazione** dentro la scheda: il modello del second brain usato tal quale, con ricerca,
+  legenda, fonti di `raw/` legate agli articoli e chat; "Apri grande";
+- la **stima dei tempi** nell'indicizzazione (CPU o GPU, documenti da ricalcolare) e l'avviso quando il motore gira su CPU;
+- il **riscaldamento del motore** appena la pagina si apre e il **tempo visibile** mentre il modello scrive.
+
+Da decidere con Ros:
+
+- risposte più brevi di default, oppure un interruttore «breve/completa»;
+- lo studio della risposta a pezzi (streaming) o senza ragionamento preliminare, per accorciare l'attesa della chat.
 
 ### Fase 3: l'app Desktop (2-3 giorni)
 

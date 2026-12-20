@@ -269,7 +269,7 @@ ADATTATORE = """<script>
     var u = String(url);
     var o = { method: opzioni.method || "GET", headers: opzioni.headers, body: opzioni.body, signal: opzioni.signal };
     if (u.indexOf("/api/stato") >= 0) return SDK.authedFetch(BASE + "/stato", { method: "GET" });
-    if (u.indexOf("/api/riscalda") >= 0) return Promise.resolve(new Response("{}", { status: 200 }));
+    if (u.indexOf("/api/riscalda") >= 0) return SDK.authedFetch(BASE + "/riscalda", { method: "POST" });
     if (u.indexOf("/api/cerca") >= 0) return SDK.authedFetch(BASE + "/cerca", o);
     if (u.indexOf("/api/chiedi") >= 0) return SDK.authedFetch(BASE + "/chiedi", o);
     return Promise.reject(new Error("chiamata non prevista: " + u));
@@ -294,7 +294,10 @@ ADATTATORE = """<script>
     scarica(a.getAttribute("href")).then(function (b) { window.open(URL.createObjectURL(b), "_blank"); });
   }, true);
   // Senza fonti la voce "Fonti in raw 0" della legenda non dice nulla: la si toglie.
+  // Appena aperta, scalda il motore (prima chiamata di un processo nuovo: trenta secondi e piu'), come fa la pagina
+  // quando si tocca la casella di ricerca dopo una pausa.
   document.addEventListener("DOMContentLoaded", function () {
+    fetch("../api/riscalda", { method: "POST", keepalive: true }).catch(function () {});
     document.querySelectorAll("#legenda label").forEach(function (l) {
       if (/^Fonti in raw/.test(l.textContent) && /0$/.test(l.textContent.trim())) l.style.display = "none";
     });
@@ -308,6 +311,8 @@ SOSTITUZIONI = [
     ("a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');", "a.href = window.__COST_FILE(x.percorso);"),
     ("window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')",
      "window.open(window.__COST_FILE(c.percorso), '_blank', 'noopener')"),
+    ("} else if (ev === 'errore') {",   # mentre il modello scrive: il tempo trascorso invece di una riga ferma
+     "} else if (ev === 'attesa') { chatNota.textContent = 'scrivo la risposta… ' + j.s + ' s'; } else if (ev === 'errore') {"),
     ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
     ('alt="anteprima del documento">', 'alt="anteprima del documento" onerror="window.__COST_IMMAGINE(this)">'),
 ]
@@ -329,9 +334,8 @@ def html(modello, dati_pagina):
 
 
 def sostituzioni_fatte(modello, pagina):
-    """Quante delle sostituzioni dei percorsi sono avvenute (per i test: il modello e' usato tal quale)."""
-    return {vecchio: (vecchio not in pagina and (vecchio in modello or pagina.count(nuovo) > modello.count(nuovo)))
-            for vecchio, nuovo in SOSTITUZIONI}
+    """Se le sostituzioni dei percorsi sono avvenute (per i test: il modello e' usato tal quale)."""
+    return {vecchio: (vecchio not in modello or nuovo in pagina) for vecchio, nuovo in SOSTITUZIONI}
 
 
 def cornice(evento, dato):
@@ -339,11 +343,45 @@ def cornice(evento, dato):
     return f"event: {evento}\ndata: {json.dumps(dato, ensure_ascii=False)}\n\n"
 
 
+def _ritmo(generatore, inizio, passo=1.0):
+    """Il flusso del modello con un ``('attesa', secondi trascorsi)`` per ogni secondo senza pezzi.
+
+    Il modello di Hermes risponde in un blocco solo: senza questo la pagina resterebbe ferma su "ora scrivo la
+    risposta" per tutto il tempo della scrittura."""
+    import queue
+    import threading
+
+    coda = queue.Queue()
+
+    def lavora():
+        try:
+            for tipo, dato in generatore:
+                coda.put((tipo, dato))
+        except Exception as e:  # lo rilancia nel filo del generatore, dove c'e' la gestione degli errori
+            coda.put(("__errore__", e))
+        finally:
+            coda.put(None)
+
+    threading.Thread(target=lavora, daemon=True).start()
+    while True:
+        try:
+            elemento = coda.get(timeout=passo)
+        except queue.Empty:
+            yield ("attesa", round(time.time() - inizio))
+            continue
+        if elemento is None:
+            return
+        if elemento[0] == "__errore__":
+            raise elemento[1]
+        yield elemento
+
+
 def eventi_chat(api, domanda, max_token):
     """Il flusso della chat per la pagina: ``passaggi``, ``pezzo``…, ``senza_contesto``, ``fine`` (o ``errore``).
 
     Stesso recupero e stesso modello della scheda (``api.prepara_chat`` + ``api.flusso_chat``): cambia solo la forma
-    della risposta, che qui e' un flusso di eventi come nel servizio del second brain.
+    della risposta, che qui e' un flusso di eventi come nel servizio del second brain, piu' un evento ``attesa`` al
+    secondo mentre il modello scrive (il tempo trascorso dalla domanda).
     """
     inizio = time.time()
     try:
@@ -357,8 +395,10 @@ def eventi_chat(api, domanda, max_token):
             return
         yield cornice("passaggi", {"citazioni": citazioni, "tempo_recupero": prepara["tempo_recupero"]})
         info = {}
-        for tipo, dato in api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]), max_token):
-            if tipo == "pezzo":
+        for tipo, dato in _ritmo(api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]), max_token), inizio):
+            if tipo == "attesa":
+                yield cornice("attesa", {"s": dato})
+            elif tipo == "pezzo":
                 yield cornice("pezzo", {"t": dato})
             else:
                 info = dato or {}
