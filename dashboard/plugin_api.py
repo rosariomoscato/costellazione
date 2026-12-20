@@ -1,17 +1,17 @@
 """Backend della scheda Costellazione: rotte montate su /api/plugins/costellazione/.
 
-Giorno zero. Tre rotte:
-- GET  /stato   : il plugin e' vivo?
-- POST /chiedi  : una domanda al modello **configurato in Hermes**, senza chiavi nostre
-                  (prova dell'incognita A: ctx.llm.complete).
-- GET  /app     : una pagina HTML servita dal backend (prova dell'incognita B: la pagina
-                  della costellazione dentro la scheda).
+- GET  /stato   : il plugin e' vivo? Da dove viene la configurazione?
+- POST /cerca   : ricerca semantica con il nucleo di Costellazione.
+- POST /chiedi  : una domanda al modello **configurato in Hermes**, senza chiavi nostre: recupero
+                  col nucleo, risposta con citazioni [n], fonti restituite insieme alla risposta.
+- GET  /app     : una pagina HTML servita dal backend (prova del giorno zero, tenuta come esempio).
 
 Il contesto dell'host lo prende dal pacchetto del plugin, che lo conserva in `CTX`:
 questo file viene caricato per percorso e non puo' importare relativamente da lì.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 router = APIRouter()
 QUI = Path(__file__).resolve().parent
-VERSIONE = "0.0.1"
+VERSIONE = "0.1.0"
 
 
 def _ctx():
@@ -39,7 +39,18 @@ class Domanda(BaseModel):
 
 @router.get("/stato")
 def stato():
-    return {"ok": True, "versione": VERSIONE, "fase": "giorno zero", "modello_host": _ctx() is not None}
+    api = _api_nucleo()
+    cfg = api.configurazione
+    return {
+        "ok": True, "versione": VERSIONE, "fase": "1", "modello_host": _ctx() is not None,
+        "configurazione": {
+            "cartella": str(api.radice), "sorgente": cfg.sorgente, "file": cfg.percorso,
+            "avvisi": cfg.avvisi,
+            "qmd_url": api.opzione("SB_QMD_URL"),
+            "passaggi": api.opzione("SB_CHIEDI_PASSAGGI"),
+            "max_token": api.opzione("SB_CHIEDI_MAX_TOKEN"),
+        },
+    }
 
 
 @router.post("/chiedi")
@@ -84,17 +95,29 @@ def _nucleo():
 
 
 def _api_nucleo():
-    """Una sola istanza del nucleo: cartella delle note e file .env dagli indicatori di Hermes."""
+    """Una sola istanza del nucleo. Configurazione: file ``costellazione.toml`` nella casa di Hermes
+    (cartella delle note, indirizzo di QMD, passaggi), altrimenti l'ambiente, altrimenti come prima:
+    cartella ``~/second-brain`` e segreti nel ``.env`` di Hermes. Il file si può cambiare senza
+    riavviare: la scheda ha un bottone "Rileggi la configurazione" che butta questa istanza."""
     global _NUCLEO_API
     if _NUCLEO_API is None:
-        import os
         casa_hermes = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
-        radice = Path(os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
-        _NUCLEO_API = _nucleo().Api(radice, casa_hermes / ".env")
+        cfg = _nucleo().config.carica()
+        radice = Path(cfg.cartella or os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
+        _NUCLEO_API = _nucleo().Api(radice, casa_hermes / ".env", configurazione=cfg.valori)
+        _NUCLEO_API.configurazione = cfg
         from costellazione_core.clienti import ClienteHermes
 
-        _NUCLEO_API.cliente = ClienteHermes()      # costruttore di query e chat: il modello di Hermes
+        _NUCLEO_API.cliente = ClienteHermes()      # costruttore di query: compito rapido; chat: modello principale
     return _NUCLEO_API
+
+
+@router.post("/ricarica")
+def ricarica():
+    """Butta l'istanza del nucleo: la chiamata successiva rilegge la configurazione."""
+    global _NUCLEO_API
+    _NUCLEO_API = None
+    return stato()
 
 
 class Ricerca(BaseModel):

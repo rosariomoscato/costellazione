@@ -1,4 +1,4 @@
-/* Costellazione: scheda della dashboard di Hermes (giorno zero).
+/* Costellazione: scheda della dashboard di Hermes (Fase 1: ricerca e chat col nucleo, configurazione esplicita).
    Contratto dell'host: uno script che registra una pagina React con
    window.__HERMES_PLUGINS__.register(<nome>, Pagina) usando l'SDK dell'host. */
 (function () {
@@ -67,15 +67,25 @@
     };
     const etichetta = { fontSize: "12px", textTransform: "uppercase", letterSpacing: ".06em", color: "var(--ui-text-tertiary, #8f9cc4)" };
     const codice = { fontSize: "13px", overflowX: "auto", whiteSpace: "pre-wrap" };
+    const bottone = {
+      marginTop: "8px", fontSize: "12px", padding: "4px 10px", cursor: "pointer",
+      background: "var(--ui-bg-secondary, transparent)", color: "var(--ui-text, inherit)",
+      border: "1px solid var(--ui-stroke-secondary, #2a3350)", borderRadius: "6px",
+    };
 
     return React.createElement("div", { style: { padding: "18px", fontSize: "14px" } },
       React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } }, "Costellazione"),
       React.createElement("p", { style: { margin: "0 0 14px", color: "var(--ui-text-secondary, #aab4d8)" } },
-        "Il tuo Second Brain per documenti e note. Scheletro del giorno zero."),
+        "Il tuo Second Brain per documenti e note: ricerca per significato e chat con citazioni."),
       React.createElement("div", { style: griglia },
         React.createElement("section", { style: riquadro },
           React.createElement("div", { style: etichetta }, "Stato del backend"),
-          React.createElement("pre", { style: codice }, errore ? "Errore: " + errore : stato ? JSON.stringify(stato, null, 2) : "…")),
+          React.createElement("pre", { style: codice }, errore ? "Errore: " + errore : stato ? JSON.stringify(stato, null, 2) : "…"),
+          React.createElement("button", {
+            style: bottone, onClick: function () {
+              api("/ricarica", { method: "POST" }).then(setStato).catch(function (e) { setErrore(String(e)); });
+            },
+          }, "Rileggi la configurazione")),
         React.createElement("section", { style: riquadro },
           React.createElement("div", { style: etichetta }, "Chiedi al Second Brain (citazioni, modello di Hermes)"),
           React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
