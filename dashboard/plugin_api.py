@@ -64,11 +64,16 @@ def chiedi(d: Domanda):
         if not prepara["passaggi"]:
             return {"ok": True, "risposta": "La knowledge base non copre questa domanda.", "fonti": [],
                     "modello": None, "provider": None, "tempo_recupero": prepara["tempo_recupero"]}
-        testo, info = api.cliente.completa(api.messaggi_chat(domanda, prepara["passaggi"]),
-                                           int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900))
+        pezzi, info = [], {}
+        for tipo, dato in api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]),
+                                          int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900)):
+            if tipo == "pezzo":
+                pezzi.append(dato)
+            else:
+                info = dato or {}
         return {
             "ok": True,
-            "risposta": testo,
+            "risposta": "".join(pezzi),
             "fonti": [{"n": p["n"], "titolo": p["titolo"], "id": p["id"], "percorso": p["percorso"]} for p in prepara["passaggi"]],
             "modello": info.get("modello"),
             "provider": info.get("provider"),
@@ -95,20 +100,13 @@ def _nucleo():
 
 
 def _api_nucleo():
-    """Una sola istanza del nucleo. Configurazione: file ``costellazione.toml`` nella casa di Hermes
-    (cartella delle note, indirizzo di QMD, passaggi), altrimenti l'ambiente, altrimenti come prima:
-    cartella ``~/second-brain`` e segreti nel ``.env`` di Hermes. Il file si può cambiare senza
-    riavviare: la scheda ha un bottone "Rileggi la configurazione" che butta questa istanza."""
+    """Una sola istanza del nucleo, dal modulo di avvio condiviso con gli strumenti (``avvio.crea_api``):
+    file ``costellazione.toml`` nella casa di Hermes, altrimenti l'ambiente, altrimenti ``~/second-brain``;
+    segreti nel ``.env`` di Hermes; modello quello configurato in Hermes. La scheda ha un bottone
+    "Rileggi la configurazione" che butta questa istanza."""
     global _NUCLEO_API
     if _NUCLEO_API is None:
-        casa_hermes = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
-        cfg = _nucleo().config.carica()
-        radice = Path(cfg.cartella or os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
-        _NUCLEO_API = _nucleo().Api(radice, casa_hermes / ".env", configurazione=cfg.valori)
-        _NUCLEO_API.configurazione = cfg
-        from costellazione_core.clienti import ClienteHermes
-
-        _NUCLEO_API.cliente = ClienteHermes()      # costruttore di query: compito rapido; chat: modello principale
+        _NUCLEO_API = _nucleo().avvio.crea_api()
     return _NUCLEO_API
 
 
