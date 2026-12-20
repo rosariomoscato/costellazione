@@ -26,3 +26,9 @@ indice/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# compilazione del pacchetto Python
+build/
+*.egg-info/
+dist/
+__pycache__/
