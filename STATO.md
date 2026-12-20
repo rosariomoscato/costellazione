@@ -5,14 +5,18 @@
 
 ## Fase corrente
 
-**Fase 1 in corso (iniziata il 19/12 alle 18:43). Primo incremento fatto e provato; vedi la tabella "Fatto".**
+**Fase 1 COMPLETA (20/12/2026, 08:30). In attesa del via di Ros alla Fase 2 (plugin).**
 
-### Fase 1: cosa manca ancora
+### Cosa è stato chiuso il 20/12 mattina
 
-- [ ] Configurazione esplicita al posto delle variabili d'ambiente (cartella delle note scelta dall'utente, modello, indirizzo di QMD)
-- [ ] Pacchetto installabile (`pyproject.toml`, versione 0.1.0) e README aggiornato
-- [ ] Test della chat, parte C: eseguirlo dentro l'host del plugin (dal terminale il motore ausiliario di Hermes non trova il suo ambiente)
-- [ ] **Latenza da tenere d'occhio, non un incendio**: dentro il plugin il recupero ha messo 34,5 s alla prima chiamata dell'istanza di prova (avvio a freddo del modello in un processo nuovo), ma **8,63 s** misurati da Ros nella sua dashboard (19/12 sera). Il costruttore di query via GLM resta piu' lento del modello economico del servizio: da misurare su piu' domande prima di decidere se instradarlo su un modello ausiliario rapido.
+- [x] Configurazione esplicita: file `costellazione.toml` nella casa di Hermes (cartella, QMD, passaggi, token), i cui valori vincono su ambiente e `.env`; bottone "Rileggi la configurazione" nella scheda; test **10/10**
+- [x] Pacchetto installabile `costellazione-core` 0.1.0 (`pyproject.toml`, pacchetto in `lib/`), costruito e installato in un ambiente pulito; README aggiornato; plugin 0.1.0
+- [x] Chat col modello di Hermes provata dentro l'host del plugin (`glm-5.4`, 6 fonti, citazioni valide, due volte di fila)
+- [x] Latenza: il costruttore di query va sul compito ausiliario rapido di Hermes (`memory_query_rewrite`, sul PC di Ros `gpt-5-nano` del gateway gratuito), la risposta resta sul modello principale. **Recupero della chat: 8,63 s → 2,5 s**. La prima chiamata di un processo nuovo resta lenta (11,8 s sulla ricerca: avvio a freddo del percorso).
+
+### Da decidere con il via alla Fase 2
+
+- Incognita C: con la decisione "QMD completo nel prodotto" la dipendenza da QMD (Node 22) è accettata di fatto; la strada "motore in puro Python" resta solo se offre anche un reranker. Chiedere a Ros di confermarlo.
 
 ### Relazione finale del giorno zero
 
@@ -59,6 +63,7 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 19/12/2026 | Fase 1, passo 2: ricerca dentro il plugin | rotta `/cerca` e casella nella scheda; provata nell'host del plugin: 3,7 s, risultati giusti |
 | 19/12/2026 | Fase 1, passo 3: cliente del modello sostituibile | `ClienteHermes` (modello di Hermes, senza chiavi) e `ClienteFinto` (prove). Chat del plugin con citazioni e fonti. Test chat **6/6** (3 dentro tema con citazioni valide, 2 fuori tema senza). Nell'host: `glm-5.4`, 6 fonti, citazioni valide; commit `5ec9f8a` |
 | 19/12/2026 | Trappola trovata e chiusa | `tools.py` nella radice del plugin oscurava il pacchetto `tools` di Hermes: il nucleo e' in `lib/` e in percorso si mette solo quello |
+| 20/12/2026 | **Fase 1 chiusa** | configurazione esplicita (`costellazione.toml`, test 10/10); costruttore di query sul compito ausiliario rapido (recupero chat 8,63 → 2,5 s nell'host); pacchetto `costellazione-core` 0.1.0 costruito e installato in ambiente pulito; README; commit `e3921b3`, `2be26aa` |
 
 ## Decisioni prese
 
