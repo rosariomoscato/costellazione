@@ -17,12 +17,17 @@ def casa_hermes():
     return Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
 
 
-def crea_api(con_modello_hermes=True, percorsoConfigurazione=None):
-    """Costruisce il nucleo. ``api.configurazione`` conserva cartella, sorgente e avvisi del file letto."""
-    cfg = config.carica(percorsoConfigurazione)
+def crea_api(con_modello_hermes=True, percorsoConfigurazione=None, casa=None):
+    """Costruisce il nucleo. ``api.configurazione`` conserva cartella, sorgente e avvisi del file letto.
+
+    ``casa`` e' la casa di Hermes: il plugin la passa dalla propria posizione (``HERMES_HOME/plugins/<nome>``),
+    perche' la variabile d'ambiente HERMES_HOME nei processi figli non e' affidabile."""
+    casa = Path(casa) if casa else casa_hermes()
+    cfg = config.carica(percorsoConfigurazione or (casa / "costellazione.toml"))
     radice = Path(cfg.cartella or os.environ.get("COSTELLAZIONE_RADICE") or Path.home() / "second-brain")
-    api = Api(radice, casa_hermes() / ".env", configurazione=cfg.valori)
+    api = Api(radice, casa / ".env", configurazione=cfg.valori)
     api.configurazione = cfg
+    api.casa = casa
     if con_modello_hermes:
         from .clienti import ClienteHermes
 
@@ -84,15 +89,15 @@ def node_info():
     return {"ok": principale >= 22, "percorso": nodo, "versione": versione}
 
 
-def trova_qmd():
+def trova_qmd(casa=None):
     """Con quale comando chiamare il CLI di QMD: ``qmd`` se e' sul PATH, altrimenti l'installazione locale
-    nella casa di Hermes (``tools/qmd``), con il suo Node."""
+    nella casa di Hermes (``tools/qmd``), con il suo Node. ``casa``: la casa di Hermes, se gia' nota."""
     import shutil
 
     sul_path = shutil.which("qmd")
     if sul_path:
         return {"ok": True, "comando": [sul_path], "origine": "PATH", "locale": False}
-    script = casa_hermes() / "tools" / "qmd" / "node_modules" / "@tobilu" / "qmd" / "dist" / "cli" / "qmd.js"
+    script = (Path(casa) if casa else casa_hermes()) / "tools" / "qmd" / "node_modules" / "@tobilu" / "qmd" / "dist" / "cli" / "qmd.js"
     nodo = node_info()
     if nodo["percorso"] and script.is_file():
         return {"ok": True, "comando": [nodo["percorso"], str(script)], "origine": str(script), "locale": True}
