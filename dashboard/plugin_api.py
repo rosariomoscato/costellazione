@@ -416,7 +416,7 @@ def diagnosi():
 
 _PAGINA = {"firma": None, "html": None}
 _PAGINA_SERRATURA = threading.Lock()
-_RISCALDO = {"quando": 0.0}
+_RISCALDO = {"quando": 0.0, "principale": False}
 _RISCALDO_SERRATURA = threading.Lock()
 
 
@@ -450,25 +450,41 @@ def pagina_stato():
 
 @router.post("/pagina/riscalda")
 def pagina_riscalda():
-    """Scalda il percorso ausiliario di Hermes e il motore di ricerca: la prima chiamata di un processo nuovo e' lenta
-    (trenta secondi e piu'). Risponde subito e lavora in un filo; non ripete se e' passato meno di mezzo minuto."""
+    """Scalda il motore per la prima domanda: in un processo nuovo la prima chiamata ha un avvio a freddo, e quella
+    al **modello principale** e' la piu' lenta (misura di Ros: 84 s la prima domanda, 15 la seconda). Risponde subito e
+    lavora in due fili (una chiamata ausiliaria alla volta per tipo): modello principale (una micro-chiamata, una volta
+    per processo) e costruttore delle query + QMD (non ripete entro mezzo minuto)."""
     import time
 
     with _RISCALDO_SERRATURA:
         recente = time.time() - _RISCALDO["quando"] < 30
         _RISCALDO["quando"] = time.time()
-    if not recente:
-        def scalda():
+        principale = not _RISCALDO["principale"]
+        _RISCALDO["principale"] = True
+
+    def principale_filo():
+        try:
+            api = _api_nucleo()
+            if api.cliente is not None:       # il modello di Hermes; col gateway la chiamata sarebbe a pagamento
+                api.cliente.completa([{"role": "user", "content": "Rispondi solo: ok"}], 8)
+        except Exception:
+            pass
+
+    def motore_filo():
+        try:
+            api = _api_nucleo()
             try:
-                api = _api_nucleo()
-                try:
-                    api.costruisci("riscaldamento del motore di ricerca")
-                except Exception:
-                    pass
-                api.qmd({"lex": "riscaldamento", "vec": "riscaldamento del motore"})
+                api.costruisci("riscaldamento del motore di ricerca")
             except Exception:
                 pass
-        threading.Thread(target=scalda, daemon=True).start()
+            api.qmd({"lex": "riscaldamento", "vec": "riscaldamento del motore"})
+        except Exception:
+            pass
+
+    if principale:
+        threading.Thread(target=principale_filo, daemon=True).start()
+    if not recente:
+        threading.Thread(target=motore_filo, daemon=True).start()
     return {"ok": True}
 
 

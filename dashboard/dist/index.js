@@ -428,6 +428,8 @@
 
     hooks.useEffect(function () {
       api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
+      // la prima domanda di un processo nuovo paga l'avvio a freddo del modello: lo scalda subito, in background
+      api("/pagina/riscalda", { method: "POST" }).catch(function () {});
     }, []);
 
     function chiedi() {
