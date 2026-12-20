@@ -5,18 +5,18 @@
 
 ## Fase corrente
 
-**Fase 1 COMPLETA (20/12/2026, 08:30). In attesa del via di Ros alla Fase 2 (plugin).**
+**Fase 2 in corso (dal 20/12/2026, 08:30). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda. Resta: installazione di QMD guidata, scheda visibile (verificato che c'è: in fondo alla barra), scelta della cartella dall'interfaccia.**
 
-### Cosa è stato chiuso il 20/12 mattina
+### Fase 2: fatto e da fare
 
-- [x] Configurazione esplicita: file `costellazione.toml` nella casa di Hermes (cartella, QMD, passaggi, token), i cui valori vincono su ambiente e `.env`; bottone "Rileggi la configurazione" nella scheda; test **10/10**
-- [x] Pacchetto installabile `costellazione-core` 0.1.0 (`pyproject.toml`, pacchetto in `lib/`), costruito e installato in un ambiente pulito; README aggiornato; plugin 0.1.0
-- [x] Chat col modello di Hermes provata dentro l'host del plugin (`glm-5.4`, 6 fonti, citazioni valide, due volte di fila)
-- [x] Latenza: il costruttore di query va sul compito ausiliario rapido di Hermes (`memory_query_rewrite`, sul PC di Ros `gpt-5-nano` del gateway gratuito), la risposta resta sul modello principale. **Recupero della chat: 8,63 s → 2,5 s**. La prima chiamata di un processo nuovo resta lenta (11,8 s sulla ricerca: avvio a freddo del percorso).
-
-### Da decidere con il via alla Fase 2
-
-- Incognita C: con la decisione "QMD completo nel prodotto" la dipendenza da QMD (Node 22) è accettata di fatto; la strada "motore in puro Python" resta solo se offre anche un reranker. Chiedere a Ros di confermarlo.
+- [x] Strumenti per l'agente: `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi` (test 5/5; `doctor`: 3 strumenti registrati)
+- [x] Nucleo generico: funziona su qualsiasi cartella di note (titoli, classificazione, collezione QMD configurabile con `collezione` nel file); identico sulla struttura di Ros (parità 17/17, cartella generica 7/7)
+- [x] **La costellazione nella scheda**: 114 stelle e 256 legami sul second brain di Ros in 5 s (163 dai link tra le note, 93 dai vicini di QMD); costruzione in background con avanzamento, risultato conservato finché le note non cambiano (`cache/costellazione-mappa.json`), bottone "Ridisegna"; clic su una stella = anteprima della nota + "Cerca questa nota". Vista in un browser vero: si disegna, si clicca, si legge
+- [x] Incognita C chiusa da Ros (20/12): QMD accettato come dipendenza del prodotto
+- [x] Scheda nella barra laterale: **c'è**, in fondo sotto "Plugins" (verificato nel browser); nella dashboard di Ros era solo fuori vista
+- [ ] Installazione di QMD e indicizzazione guidate dalla scheda (controllo di Node 22, comandi da copiare, "Verifica", "Indicizza")
+- [ ] Scelta della cartella delle note dall'interfaccia (oggi: file `costellazione.toml` o variabile d'ambiente)
+- [ ] Rifinitura della mappa: zoom e trascinamento, etichette soppresse dove si accavallano (giudizio sull'immagine: buono, centro affollato)
 
 ### Relazione finale del giorno zero
 
@@ -64,6 +64,10 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 19/12/2026 | Fase 1, passo 3: cliente del modello sostituibile | `ClienteHermes` (modello di Hermes, senza chiavi) e `ClienteFinto` (prove). Chat del plugin con citazioni e fonti. Test chat **6/6** (3 dentro tema con citazioni valide, 2 fuori tema senza). Nell'host: `glm-5.4`, 6 fonti, citazioni valide; commit `5ec9f8a` |
 | 19/12/2026 | Trappola trovata e chiusa | `tools.py` nella radice del plugin oscurava il pacchetto `tools` di Hermes: il nucleo e' in `lib/` e in percorso si mette solo quello |
 | 20/12/2026 | **Fase 1 chiusa** | configurazione esplicita (`costellazione.toml`, test 10/10); costruttore di query sul compito ausiliario rapido (recupero chat 8,63 → 2,5 s nell'host); pacchetto `costellazione-core` 0.1.0 costruito e installato in ambiente pulito; README; commit `e3921b3`, `2be26aa` |
+| 20/12/2026 | **Fase 2: via di Ros** | «torna, procediamo»: QMD accettato come dipendenza (incognita C chiusa) |
+| 20/12/2026 | Fase 2: strumenti per l'agente | `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi`; test 5/5; commit `cbaf891` |
+| 20/12/2026 | Fase 2: nucleo generico | qualsiasi cartella di note; collezione QMD configurabile; parità 17/17, generica 7/7; commit `863ef6f` |
+| 20/12/2026 | Fase 2: la costellazione nella scheda | 114 stelle, 256 legami in 5 s; costruzione in background, risultato conservato, stelle cliccabili; vista e provata nel browser; commit `d961c1c` |
 
 ## Decisioni prese
 
