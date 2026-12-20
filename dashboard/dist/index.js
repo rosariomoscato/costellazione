@@ -233,6 +233,8 @@
       React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
         React.createElement("div", { style: props.etichetta }, "La costellazione"),
         React.createElement("div", { style: { display: "flex", gap: "6px" } },
+          React.createElement("button", { style: props.bottone, onClick: props.suGrande,
+            title: "La costellazione a tutto schermo: ricerca, lettura delle note e chat" }, "Apri grande"),
           mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: function () { const st = interno.current; st.vista = { scala: 1, ox: 0, oy: 0 }; if (st.ridisegna) st.ridisegna(); } }, "Reimposta la vista") : null,
           mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: ridisegna }, "Ridisegna") : null)),
       React.createElement("p", { style: Object.assign({}, etichette, { margin: "6px 0 8px" }) }, testo),
@@ -338,9 +340,51 @@
         })));
   }
 
+  // ----- la pagina grande: il modello della costellazione del second brain, incorporato nella scheda -----
+  function PaginaGrande(props) {
+    // La velatura viene attaccata direttamente al body della dashboard: dentro la scheda resterebbe nel livello
+    // grafico del contenuto e la barra laterale di Hermes le starebbe sopra, qualunque z-index si scelga.
+    hooks.useEffect(function () {
+      const velatura = document.createElement("div");
+      velatura.setAttribute("data-costellazione", "grande");
+      Object.assign(velatura.style, { position: "fixed", inset: 0, zIndex: 2147483000, background: "#070b18", display: "flex",
+                                      flexDirection: "column", fontFamily: "system-ui, sans-serif", color: "#dfe6ff", fontSize: "13px" });
+      const bara = document.createElement("div");
+      Object.assign(bara.style, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "8px 14px",
+                                  flex: "0 0 auto", borderBottom: "1px solid #1d2748", background: "#070b18" });
+      const titolo = document.createElement("span"); titolo.textContent = "Costellazione · a tutto schermo";
+      const suggerimento = document.createElement("span"); suggerimento.textContent = "Esc per tornare alla scheda"; suggerimento.style.color = "#8f9cc4";
+      const chiudi = document.createElement("button"); chiudi.textContent = "✕ Torna alla scheda";
+      Object.assign(chiudi.style, { fontSize: "12px", padding: "4px 10px", cursor: "pointer", background: "transparent", color: "#dfe6ff",
+                                    border: "1px solid #2a3350", borderRadius: "6px" });
+      chiudi.addEventListener("click", props.chiudi);
+      bara.append(titolo, suggerimento, chiudi);
+      const errore = document.createElement("div");
+      Object.assign(errore.style, { padding: "18px", color: "#f88", display: "none" });
+      const cornice = document.createElement("iframe");
+      cornice.title = "Costellazione";
+      cornice.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      Object.assign(cornice.style, { flex: "1 1 auto", width: "100%", border: 0, background: "#070b18", opacity: 0 });
+      velatura.append(bara, errore, cornice);
+      document.body.appendChild(velatura);
+      function tasto(ev) { if (ev.key === "Escape") props.chiudi(); }
+      document.addEventListener("keydown", tasto);
+      let vivo = true;
+      // La pagina si scarica con la sessione della dashboard (un iframe non ha il gettone) e si mette in srcdoc;
+      // dentro, il suo adattatore usa window.parent.__HERMES_PLUGIN_SDK__.authedFetch per le chiamate.
+      SDK.authedFetch("/api/plugins/costellazione/pagina")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+        .then(function (t) { if (vivo) { cornice.srcdoc = t; cornice.style.opacity = 1; } })
+        .catch(function (e) { if (vivo) { errore.style.display = "block"; errore.textContent = "Errore: " + e; } });
+      return function () { vivo = false; document.removeEventListener("keydown", tasto); velatura.remove(); };
+    }, []);
+    return null;
+  }
+
   function CostellazionePage() {
     const [stato, setStato] = hooks.useState(null);
     const [errore, setErrore] = hooks.useState(null);
+    const [grande, setGrande] = hooks.useState(false);
     const [domanda, setDomanda] = hooks.useState("");
     const [risposta, setRisposta] = hooks.useState(null);
     const [attesa, setAttesa] = hooks.useState(false);
@@ -398,7 +442,8 @@
       React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } }, "Costellazione"),
       React.createElement("p", { style: { margin: "0 0 14px", color: "var(--ui-text-secondary, #aab4d8)" } },
         "Il tuo Second Brain per documenti e note: ricerca per significato e chat con citazioni."),
-      React.createElement(Cielo, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone, suCerca: lanciaRicerca }),
+      React.createElement(Cielo, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone, suCerca: lanciaRicerca,
+                                   suGrande: function () { setGrande(true); } }),
       React.createElement("div", { style: griglia },
         React.createElement("section", { style: riquadro },
           React.createElement("div", { style: etichetta }, "Stato del backend"),
@@ -446,7 +491,8 @@
                 (a.snippets || "").slice(0, 160) + (ricerca.tempo ? "  (" + ricerca.tempo + " s)" : "")));
           }),
           ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)),
-      React.createElement(Impostazioni, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone }));
+      React.createElement(Impostazioni, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone }),
+      grande ? React.createElement(PaginaGrande, { chiudi: function () { setGrande(false); }, bottone: bottone }) : null);
   }
 
   window.__HERMES_PLUGINS__.register("costellazione", CostellazionePage);
