@@ -356,7 +356,7 @@ def indicizza():
     with _INDICE_SERRATURA:
         if _INDICE["stato"] == "in_corso":
             return {"ok": True, "stato": "in_corso"}
-        _INDICE.update(stato="in_corso", righe=[], errore=None)
+        _INDICE.update(stato="in_corso", righe=[], errore=None, secondi=None)
     threading.Thread(target=_indice_lavoro, daemon=True).start()
     return {"ok": True, "stato": "in_corso"}
 
@@ -377,7 +377,8 @@ def _indice_lavoro():
                                       cartella_lavoro=(_casa() / "tools" / "qmd") if qmd["locale"] else None)
         with _INDICE_SERRATURA:
             _INDICE.update(stato="pronta" if esito["ok"] else "errore",
-                           errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}")
+                           errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}",
+                           secondi=esito.get("secondi"))
     except Exception as e:
         with _INDICE_SERRATURA:
             _INDICE.update(stato="errore", errore=f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
@@ -387,6 +388,28 @@ def _indice_lavoro():
 def stato_indice():
     with _INDICE_SERRATURA:
         return {"ok": True, **_INDICE}
+
+
+# ----- diagnosi del motore: CPU o GPU, documenti da ricalcolare, stima del tempo (letta da ``qmd doctor``) -----
+
+_DIAGNOSI = {"quando": 0.0, "dati": None}
+_DIAGNOSI_SERRATURA = threading.Lock()
+
+
+@router.get("/diagnosi")
+def diagnosi():
+    """``qmd doctor`` carica il modello per il controllo e impiega anche un paio di minuti: il risultato si conserva dieci minuti."""
+    import time
+
+    with _DIAGNOSI_SERRATURA:
+        if _DIAGNOSI["dati"] and time.time() - _DIAGNOSI["quando"] < 600:
+            return _DIAGNOSI["dati"]
+    api = _api_nucleo()
+    nucleo = _nucleo()
+    esito = {"ok": True, "diagnosi": nucleo.avvio.diagnosi(_nucleo().avvio.trova_qmd(_casa()), nucleo.avvio.ambiente_qmd(api))}
+    with _DIAGNOSI_SERRATURA:
+        _DIAGNOSI.update(quando=time.time(), dati=esito)
+    return esito
 
 
 # ----- la pagina grande della costellazione: il modello del second brain, con i dati del plugin -----

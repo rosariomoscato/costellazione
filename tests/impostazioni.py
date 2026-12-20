@@ -65,7 +65,7 @@ controllo("ambiente QMD: su Windows il modello in CPU", (env.get("QMD_FORCE_CPU"
 finto = {"ok": True, "comando": [sys.executable, "-c", "import sys; print('All collections updated.'); print(\"Run 'qmd embed' to update embeddings\")"]}
 viste = []
 esito = avvio.aggiorna_indice(finto, env, riga=viste.append)
-controllo("indicizzazione: update poi embed, righe riportate", esito["ok"] and len(esito["righe"]) == 4 and len(viste) == 5, f"| codice {esito['codice']} | {len(esito['righe'])} righe di output, {len(viste)} avvisi (uno e' l'annuncio di embed)")
+controllo("indicizzazione: update poi embed, righe riportate (piu' l'avviso, la spiegazione degli hash e il tempo)", esito["ok"] and len(esito["righe"]) == 4 and len(viste) == 7 and any("vettori calcolati in" in v for v in viste) and esito["secondi"].get("embed") is not None, f"| codice {esito['codice']} | {len(esito['righe'])} righe di output, {len(viste)} avvisi (uno e' l'annuncio di embed)")
 
 riusciti = sum(esiti)
 print(f"\n{riusciti}/{len(esiti)} controlli dell'installazione guidata superati")
