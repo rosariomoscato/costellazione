@@ -13,20 +13,183 @@
     return SDK.fetchJSON(BASE + path, options);
   }
 
+  // ----- la costellazione: stelle (le note) e legami (link e somiglianze) su un canvas -----
+
+  const PALETTE = ["#7aa2ff", "#ff8fa3", "#8be9b3", "#ffd479", "#c792ea", "#7fe0e6", "#f0a35e", "#9ad0ff"];
+  function coloreGruppo(g) {
+    let h = 0;
+    for (let i = 0; i < g.length; i++) h = (h * 31 + g.charCodeAt(i)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  }
+
+  // Disposizione: repulsione tra tutte le stelle, molle sui legami, gravita' verso il centro; si raffredda.
+  function disponi(nodi, archi, w, h, iterazioni, pos) {
+    const n = nodi.length;
+    if (!pos) {
+      pos = {};
+      nodi.forEach(function (v, i) {
+        const a = i * 2.399963, r = Math.min(w, h) * 0.36 * Math.sqrt((i + 0.5) / n);
+        pos[v.id] = { x: w / 2 + Math.cos(a) * r, y: h / 2 + Math.sin(a) * r, vx: 0, vy: 0 };
+      });
+    }
+    const k = Math.sqrt((w * h) / Math.max(n, 1)) * 0.55;
+    for (let it = 0; it < iterazioni; it++) {
+      const t = 0.9 * (1 - it / Math.max(iterazioni, 1)) + 0.02;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = pos[nodi[i].id], b = pos[nodi[j].id];
+          let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+          if (d2 < 1) { dx = ((i * 7 + j * 3) % 11) - 5; dy = ((i * 5 + j * 7) % 11) - 5; d2 = dx * dx + dy * dy + 1; }
+          const d = Math.sqrt(d2), f = (k * k) / d2 * t, fx = dx / d * f, fy = dy / d * f;
+          a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+        }
+      }
+      archi.forEach(function (e) {
+        const a = pos[e[0]], b = pos[e[1]];
+        if (!a || !b) return;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - k) * 0.03 * t;
+        a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+      });
+      nodi.forEach(function (v) {
+        const p = pos[v.id];
+        p.vx += (w / 2 - p.x) * 0.003 * t; p.vy += (h / 2 - p.y) * 0.003 * t; p.vx *= 0.5; p.vy *= 0.5; p.x += p.vx; p.y += p.vy;
+      });
+    }
+    return pos;
+  }
+
+  function disegna(g, nodi, archi, pos, dpr, w, h, hoverId, sceltoId, principali) {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.lineWidth = 1; g.strokeStyle = "rgba(140,160,255,0.38)";
+    archi.forEach(function (e) {
+      const a = pos[e[0]], b = pos[e[1]];
+      if (!a || !b) return;
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    });
+    g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+    nodi.forEach(function (v) {
+      const p = pos[v.id];
+      if (!p) return;
+      const r = 1.8 + Math.min(7, v.grado * 0.45), c = coloreGruppo(v.gruppo), attivo = v.id === sceltoId || v.id === hoverId;
+      g.beginPath(); g.fillStyle = c; g.globalAlpha = attivo ? 1 : 0.9;
+      g.shadowColor = c; g.shadowBlur = attivo ? 14 : 4 + v.grado; g.arc(p.x, p.y, r, 0, 6.283); g.fill(); g.shadowBlur = 0;
+      g.globalAlpha = 1;
+      if (attivo || principali.has(v.id)) {
+        const etichetta = v.titolo.length > 30 ? v.titolo.slice(0, 29) + "…" : v.titolo;
+        g.lineWidth = 3; g.strokeStyle = "rgba(7,11,24,0.9)"; g.strokeText(etichetta, p.x + r + 4, p.y);   // alone scuro: leggibile sulle linee
+        g.fillStyle = attivo ? "#fff" : "rgba(225,232,255,0.92)";
+        g.fillText(etichetta, p.x + r + 4, p.y);
+      }
+    });
+  }
+
+  function Cielo(props) {
+    const hooks = SDK.hooks, React = SDK.React, api = props.api;
+    const [mappa, setMappa] = hooks.useState(null);
+    const [nota, setNota] = hooks.useState(null);
+    const tela = hooks.useRef(null);
+    const interno = hooks.useRef({ pos: null, frame: 0, iter: 0, hoverId: null, sceltoId: null, nodi: [], archi: [], principali: new Set() });
+
+    function sonda() {   // chiede la mappa; finché è in costruzione ripete
+      api("/mappa").then(function (m) {
+        setMappa(m);
+        if (m.ok && m.stato === "in_corso") setTimeout(sonda, 1000);
+      }).catch(function (e) { setMappa({ ok: false, stato: "errore", errore: String(e) }); });
+    }
+    hooks.useEffect(function () { sonda(); }, []);
+
+    hooks.useEffect(function () {   // arrivate le stelle: le dispone in una ventina di fotogrammi, poi quasi ferma
+      if (!mappa || !mappa.nodi || !mappa.nodi.length || !tela.current) return;
+      const st = interno.current;
+      st.nodi = mappa.nodi; st.archi = mappa.archi || []; st.iter = 0;
+      st.principali = new Set(mappa.nodi.slice().sort(function (a, b) { return b.grado - a.grado; }).slice(0, 10).map(function (v) { return v.id; }));
+      function fotogramma() {
+        const c = tela.current;
+        if (!c) return;
+        const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+        if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+        st.pos = disponi(st.nodi, st.archi, w, h, st.iter < 240 ? 12 : 1, st.pos);
+        st.iter += 12;
+        disegna(c.getContext("2d"), st.nodi, st.archi, st.pos, dpr, w, h, st.hoverId, st.sceltoId, st.principali);
+        st.frame = requestAnimationFrame(fotogramma);
+      }
+      cancelAnimationFrame(st.frame);
+      st.pos = null;
+      st.frame = requestAnimationFrame(fotogramma);
+      return function () { cancelAnimationFrame(st.frame); };
+    }, [mappa && mappa.firma, mappa && mappa.nodi && mappa.nodi.length]);
+
+    function vicino(e) {   // la stella più vicina al mouse, entro 14 px
+      const c = tela.current, st = interno.current;
+      if (!st.pos || !c) return null;
+      const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      let meglio = null, dm = 14 * 14;
+      st.nodi.forEach(function (v) {
+        const p = st.pos[v.id], d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+        if (d < dm) { dm = d; meglio = v; }
+      });
+      return meglio;
+    }
+    function apri(v) {
+      interno.current.sceltoId = v.id;
+      setNota({ titolo: v.titolo, percorso: v.percorso, testo: "…" });
+      api("/nota?percorso=" + encodeURIComponent(v.percorso)).then(function (n) {
+        let testo = n.testo || "";
+        if (testo.startsWith("---")) {   // il frontmatter (tags, date) non serve nell'anteprima
+          const fine = testo.indexOf("\n---", 3);
+          if (fine > 0) testo = testo.slice(fine + 4).replace(/^\s+/, "");
+        }
+        setNota(Object.assign({ titolo: v.titolo }, n, { testo: testo }));
+      }).catch(function (e) { setNota({ ok: false, errore: String(e) }); });
+    }
+    function ridisegna() {
+      setMappa({ ok: true, stato: "in_corso", fatto: 0, totale: mappa.totale });
+      api("/mappa/riavvia", { method: "POST" }).then(function () { setTimeout(sonda, 800); }).catch(function (e) { setMappa({ ok: false, stato: "errore", errore: String(e) }); });
+    }
+
+    const testo = !mappa ? "…"
+      : !mappa.ok ? "Errore: " + mappa.errore
+      : mappa.stato === "in_corso" ? "Sto disegnando la costellazione… " + mappa.fatto + "/" + mappa.totale + " note"
+      : mappa.stato === "errore" ? "Errore: " + mappa.errore
+      : mappa.nodi.length + " stelle · " + mappa.archi.length + " legami (" + mappa.espliciti + " dai link tra le note, " + mappa.semantici + " per somiglianza) · aggiornata alle " + mappa.aggiornato.slice(-5);
+    const etichette = { fontSize: "12px", color: "var(--ui-text-secondary, #aab4d8)" };
+    return React.createElement("section", { style: props.riquadro },
+      React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+        React.createElement("div", { style: props.etichetta }, "La costellazione"),
+        mappa && mappa.stato === "pronta" ? React.createElement("button", { style: props.bottone, onClick: ridisegna }, "Ridisegna") : null),
+      React.createElement("p", { style: Object.assign({}, etichette, { margin: "6px 0 8px" }) }, testo),
+      React.createElement("canvas", {
+        ref: tela,
+        style: { display: "block", width: "100%", height: "340px", cursor: "pointer", borderRadius: "8px" },
+        onMouseMove: function (e) { const v = vicino(e); interno.current.hoverId = v ? v.id : null; },
+        onMouseLeave: function () { interno.current.hoverId = null; },
+        onClick: function (e) { const v = vicino(e); if (v) apri(v); },
+      }),
+      nota ? React.createElement("div", { style: { marginTop: "10px" } },
+        React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+          React.createElement("strong", null, nota.titolo || nota.percorso),
+          React.createElement("span", { style: etichette }, nota.percorso || ""),
+          React.createElement("button", { style: props.bottone, onClick: function () { props.suCerca(nota.titolo); } }, "Cerca questa nota"),
+          React.createElement("button", { style: props.bottone, onClick: function () { setNota(null); interno.current.sceltoId = null; } }, "Chiudi")),
+        React.createElement("pre", { style: Object.assign({}, props.codice, { maxHeight: "260px", overflow: "auto" }) },
+          nota.testo || nota.errore || "")) : null);
+  }
+
   function CostellazionePage() {
     const [stato, setStato] = hooks.useState(null);
     const [errore, setErrore] = hooks.useState(null);
     const [domanda, setDomanda] = hooks.useState("");
     const [risposta, setRisposta] = hooks.useState(null);
     const [attesa, setAttesa] = hooks.useState(false);
-    const [html, setHtml] = hooks.useState("");
     const [query, setQuery] = hooks.useState("");
     const [ricerca, setRicerca] = hooks.useState(null);
     const [cercaInCorso, setCercaInCorso] = hooks.useState(false);
 
-    function lanciaRicerca() {
-      const testo = query.trim();
+    function lanciaRicerca(testoOpzionale) {
+      const testo = String(testoOpzionale || query || "").trim();
       if (!testo) return;
+      if (testoOpzionale) setQuery(testo);
       setCercaInCorso(true);
       setRicerca(null);
       api("/cerca", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domanda: testo }) })
@@ -37,10 +200,6 @@
 
     hooks.useEffect(function () {
       api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
-      // La pagina incorporata la chiede l'interfaccia madre, che e' firmata: un iframe che la
-      // chiedesse da solo non porta il gettone di sessione e riceverebbe "Unauthorized".
-      SDK.authedFetch(BASE + "/app").then(function (r) { return r.text(); }).then(setHtml)
-        .catch(function (e) { setHtml("<p style='padding:12px;color:#f88'>Pagina non caricata: " + String(e) + "</p>"); });
     }, []);
 
     function chiedi() {
@@ -77,6 +236,7 @@
       React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } }, "Costellazione"),
       React.createElement("p", { style: { margin: "0 0 14px", color: "var(--ui-text-secondary, #aab4d8)" } },
         "Il tuo Second Brain per documenti e note: ricerca per significato e chat con citazioni."),
+      React.createElement(Cielo, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone, suCerca: lanciaRicerca }),
       React.createElement("div", { style: griglia },
         React.createElement("section", { style: riquadro },
           React.createElement("div", { style: etichetta }, "Stato del backend"),
@@ -123,15 +283,7 @@
               React.createElement("span", { style: { display: "block", fontSize: "12px", color: "var(--ui-text-tertiary, #8f9cc4)" } },
                 (a.snippets || "").slice(0, 160) + (ricerca.tempo ? "  (" + ricerca.tempo + " s)" : "")));
           }),
-          ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)),
-      React.createElement("section", { style: Object.assign({}, riquadro, { marginTop: "14px" }) },
-        React.createElement("div", { style: etichetta }, "Pagina servita dal backend, dentro la scheda (incognita B)"),
-        React.createElement("iframe", {
-          title: "Costellazione",
-          srcDoc: html || "<p style='padding:12px;font:14px system-ui;color:#8f9cc4'>Carico la pagina…</p>",
-          sandbox: "allow-scripts allow-same-origin",
-          style: { width: "100%", height: "300px", border: "0", borderRadius: "8px", marginTop: "8px", background: "#070b18" },
-        })));
+          ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)));
   }
 
   window.__HERMES_PLUGINS__.register("costellazione", CostellazionePage);

@@ -11,9 +11,12 @@ questo file viene caricato per percorso e non puo' importare relativamente da l√
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
+import threading
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
@@ -163,3 +166,100 @@ PAGINA = """<!doctype html>
 @router.get("/app")
 def app():
     return HTMLResponse(PAGINA)
+
+
+# ----- la costellazione: costruita in background, conservata finch√© le note non cambiano -----
+
+_MAPPA = {"stato": "ferma", "fatto": 0, "totale": 0, "dati": None, "errore": None}
+_MAPPA_SERRATURA = threading.Lock()
+
+
+def _file_mappa():
+    return avvio_casa_hermes() / "cache" / "costellazione-mappa.json"
+
+
+def avvio_casa_hermes():
+    return _nucleo().avvio.casa_hermes()
+
+
+def _avvia_mappa(ricomincia=False):
+    """Avvia la costruzione se serve. Prima guarda il risultato conservato: se la firma della cartella e'
+    la stessa, lo riutilizza (la costruzione costa una ricerca per nota)."""
+    api = _api_nucleo()
+    mappa_mod = _nucleo().mappa
+    with _MAPPA_SERRATURA:
+        if _MAPPA["stato"] == "in_corso" and not ricomincia:
+            return
+    note = mappa_mod.elenco_note(api.radice)
+    firma = mappa_mod.firma_cartella(api.radice, note)
+    if not ricomincia and (_MAPPA["dati"] or {}).get("firma") == firma:
+        return
+    if not ricomincia:
+        try:
+            conservato = json.loads(_file_mappa().read_text(encoding="utf-8"))
+            if conservato.get("firma") == firma:
+                with _MAPPA_SERRATURA:
+                    _MAPPA.update(stato="pronta", dati=conservato, errore=None, fatto=len(note), totale=len(note))
+                return
+        except (OSError, ValueError):
+            pass
+    with _MAPPA_SERRATURA:
+        _MAPPA.update(stato="in_corso", fatto=0, totale=len(note), dati=None, errore=None)
+    threading.Thread(target=_costruisci_mappa, args=(api, firma), daemon=True).start()
+
+
+def _costruisci_mappa(api, firma):
+    mappa_mod = _nucleo().mappa
+    try:
+        def progresso(fatto, totale):
+            with _MAPPA_SERRATURA:
+                _MAPPA.update(fatto=fatto, totale=totale)
+
+        dati = mappa_mod.costellazione(api, api.radice, progresso=progresso)
+        dati["firma"] = firma
+        try:
+            _file_mappa().parent.mkdir(parents=True, exist_ok=True)
+            _file_mappa().write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        with _MAPPA_SERRATURA:
+            _MAPPA.update(stato="pronta", dati=dati, fatto=len(dati["nodi"]), totale=len(dati["nodi"]))
+    except Exception as e:
+        with _MAPPA_SERRATURA:
+            _MAPPA.update(stato="errore", errore=f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
+
+
+@router.get("/mappa")
+def mappa():
+    """La costellazione: subito se e' pronta, altrimenti l'avanzamento (la scheda ripete la richiesta)."""
+    try:
+        _avvia_mappa()
+    except Exception as e:
+        return {"ok": False, "stato": "errore", "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+    with _MAPPA_SERRATURA:
+        if _MAPPA["dati"]:
+            return {"ok": True, "stato": "pronta", **_MAPPA["dati"]}
+        return {"ok": True, "stato": _MAPPA["stato"], "fatto": _MAPPA["fatto"], "totale": _MAPPA["totale"],
+                "errore": _MAPPA["errore"]}
+
+
+@router.post("/mappa/riavvia")
+def mappa_riavvia():
+    _avvia_mappa(ricomincia=True)
+    return {"ok": True}
+
+
+@router.get("/nota")
+def nota(percorso: str = ""):
+    """Il testo di una nota (solo dentro la cartella configurata, fino a 6000 caratteri)."""
+    try:
+        api = _api_nucleo()
+        relativo = unquote(percorso).replace("\\", "/").strip("/")
+        radice = Path(api.radice).resolve()
+        bersaglio = (radice / relativo).resolve()
+        if radice not in bersaglio.parents or bersaglio.suffix.lower() != ".md":
+            return {"ok": False, "errore": "percorso fuori dalla cartella delle note"}
+        testo = bersaglio.read_text(encoding="utf-8", errors="replace")[:6000]
+        return {"ok": True, "percorso": relativo, "testo": testo}
+    except Exception as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
