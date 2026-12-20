@@ -39,6 +39,8 @@ PREDEFINITI = {
     "SB_QMD_URL": "http://localhost:8181/query",
     "SB_QMD_HEALTH": "http://localhost:8181/health",
     "SB_QMD_COLLEZIONE": "wiki",   # nome della collezione in QMD (il second brain di Ros usa "wiki"); separare con virgole
+    # Variabili per il processo QMD quando il plugin lancia i comandi (per esempio "QMD_FORCE_CPU=1,LLAMA_LOG_LEVEL=error").
+    "SB_QMD_AMBIENTE": "QMD_FORCE_CPU=1" if os.name == "nt" else "",   # su Windows il modello va sempre in CPU
     # Costruttore di query: modello economico, gratis nel piano gratuito di Vercel AI Gateway.
     "SB_RICERCA_BASE_URL": "https://ai-gateway.vercel.sh/v1",
     "SB_RICERCA_MODEL": "openai/gpt-5-nano,amazon/nova-lite",   # nell'ordine: il primo ha 5 richieste al minuto nel piano gratuito

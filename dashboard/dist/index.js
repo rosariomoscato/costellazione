@@ -176,6 +176,88 @@
           nota.testo || nota.errore || "")) : null);
   }
 
+  // ----- configurazione e installazione guidata: controlli, comandi, cartella, indicizzazione -----
+
+  function Impostazioni(props) {
+    const hooks = SDK.hooks, React = SDK.React, api = props.api;
+    const [imp, setImp] = hooks.useState(null);
+    const [cartella, setCartella] = hooks.useState("");
+    const [collezione, setCollezione] = hooks.useState("");
+    const [messaggio, setMessaggio] = hooks.useState(null);
+    const [copiato, setCopiato] = hooks.useState("");
+    const giaScritti = hooks.useRef(false);
+
+    function carica() {
+      api("/impostazioni").then(function (m) {
+        setImp(m);
+        if (!giaScritti.current) { setCartella(m.cartella || ""); setCollezione(m.collezione || ""); giaScritti.current = true; }
+        if (m.indice && m.indice.stato === "in_corso") setTimeout(carica, 1500);
+      }).catch(function (e) { setImp({ ok: false, errore: String(e) }); });
+    }
+    hooks.useEffect(function () { carica(); }, []);
+
+    function salva(quale) {
+      const corpo = quale === "cartella" ? { cartella: cartella } : { collezione: collezione };
+      api("/impostazioni/" + quale, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
+        .then(function (r) {
+          setMessaggio(r.ok ? { ok: true, testo: "Salvato in " + r.file + ". La scheda usa subito il nuovo valore." } : { ok: false, testo: r.errore });
+          carica();
+        })
+        .catch(function (e) { setMessaggio({ ok: false, testo: String(e) }); });
+    }
+    function lanciaIndicizza() {
+      api("/indicizza", { method: "POST" }).then(function () {
+        setImp(Object.assign({}, imp, { indice: { stato: "in_corso", righe: [], errore: null } }));
+        setTimeout(carica, 1200);
+      }).catch(function (e) { setMessaggio({ ok: false, testo: String(e) }); });
+    }
+    function copia(testo, chiave) {
+      navigator.clipboard.writeText(testo).then(function () { setCopiato(chiave); setTimeout(function () { setCopiato(""); }, 1500); })
+        .catch(function () { setCopiato(""); });
+    }
+
+    if (!imp) return React.createElement("section", { style: props.riquadro }, React.createElement("div", { style: props.etichetta }, "Configurazione e installazione"), React.createElement("p", { style: { fontSize: "13px" } }, "…"));
+    if (!imp.ok) return React.createElement("section", { style: props.riquadro }, React.createElement("div", { style: props.etichetta }, "Configurazione e installazione"), React.createElement("p", { style: { color: "#f88" } }, "Errore: " + imp.errore));
+    const secondario = { fontSize: "12px", color: "var(--ui-text-secondary, #aab4d8)" };
+    const riga = { display: "flex", alignItems: "center", gap: "10px", padding: "5px 0", borderBottom: "1px solid var(--ui-stroke-secondary, #2a3350)" };
+    const voce = { display: "flex", gap: "8px", alignItems: "center", margin: "6px 0" };
+    const segno = function (ok) { return React.createElement("span", { style: { color: ok ? "#8be9b3" : "#ff8fa3", fontWeight: "700", width: "18px" } }, ok ? "✓" : "✗"); };
+    const ind = imp.indice || { stato: "ferma", righe: [] };
+    return React.createElement("section", { style: Object.assign({}, props.riquadro, { marginTop: "14px" }) },
+      React.createElement("div", { style: props.etichetta }, "Configurazione e installazione"),
+      React.createElement("div", { style: { marginTop: "8px" } },
+        React.createElement("div", { style: riga }, segno(imp.node.ok), React.createElement("span", null, "Node 22 o superiore"), React.createElement("span", { style: secondario }, imp.node.versione || "non trovato")),
+        React.createElement("div", { style: riga }, segno(imp.qmd.ok), React.createElement("span", null, "QMD (il motore di ricerca)"), React.createElement("span", { style: secondario }, imp.qmd.versione || "non trovato")),
+        React.createElement("div", { style: riga }, segno(imp.motore.ok), React.createElement("span", null, "Motore in esecuzione"), React.createElement("span", { style: secondario }, imp.motore.ok ? imp.motore.url + (imp.motore.tempo ? " · " + imp.motore.tempo + " s" : "") : "non risponde: " + (imp.motore.errore || ""))),
+        React.createElement("div", { style: riga }, segno(imp.note > 0), React.createElement("span", null, "Cartella delle note"), React.createElement("span", { style: secondario }, imp.cartella + " · " + imp.note + " file Markdown · collezione \"" + imp.collezione + "\" · configurazione: " + imp.sorgente + (imp.sorgente === "file" ? " (" + imp.file_configurazione + ")" : "")))),
+      React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "10px" } },
+        React.createElement("div", null,
+          React.createElement("div", { style: secondario }, "Cartella delle note (percorso completo)"),
+          React.createElement("div", { style: voce },
+            React.createElement("input", { value: cartella, placeholder: "C:/Users/te/note", style: { flex: "1", padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--ui-stroke-secondary, #2a3350)", background: "transparent", color: "inherit", fontSize: "13px" }, onChange: function (e) { setCartella(e.target.value); } }),
+            React.createElement("button", { style: props.bottone, onClick: function () { salva("cartella"); } }, "Salva la cartella"))),
+        React.createElement("div", null,
+          React.createElement("div", { style: secondario }, "Collezione QMD (il nome con cui il motore conosce la cartella)"),
+          React.createElement("div", { style: voce },
+            React.createElement("input", { value: collezione, style: { flex: "1", padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--ui-stroke-secondary, #2a3350)", background: "transparent", color: "inherit", fontSize: "13px" }, onChange: function (e) { setCollezione(e.target.value); } }),
+            React.createElement("button", { style: props.bottone, onClick: function () { salva("collezione"); } }, "Salva la collezione")))),
+      messaggio ? React.createElement("p", { style: { fontSize: "13px", color: messaggio.ok ? "#8be9b3" : "#ff8fa3", margin: "8px 0 0" } }, messaggio.testo) : null,
+      React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center", marginTop: "12px" } },
+        React.createElement("button", { style: props.bottone, onClick: lanciaIndicizza, disabled: ind.stato === "in_corso" }, ind.stato === "in_corso" ? "Indicizzazione in corso…" : "Indicizza la cartella"),
+        React.createElement("button", { style: props.bottone, onClick: function () { giaScritti.current = true; carica(); } }, "Verifica di nuovo"),
+        React.createElement("span", { style: secondario }, ind.stato === "pronta" ? "Indice aggiornato." : ind.stato === "errore" ? "Errore: " + (ind.errore || "") : ind.stato === "in_corso" ? (ind.righe && ind.righe.length ? ind.righe[ind.righe.length - 1] : "avvio…") : "Aggiorna l'indice dopo aver cambiato le note. Primo avvio: scarica il modello, pochi minuti.")),
+      ind.righe && ind.righe.length ? React.createElement("pre", { style: Object.assign({}, props.codice, { maxHeight: "140px", overflow: "auto", marginTop: "8px" }) }, ind.righe.join("\n")) : null,
+      React.createElement("details", { style: { marginTop: "10px" } },
+        React.createElement("summary", { style: Object.assign({}, secondario, { cursor: "pointer" }) }, "Comandi da copiare, se preferisci fare a mano"),
+        (imp.comandi || []).map(function (c, i) {
+          return React.createElement("div", { key: i, style: { margin: "8px 0" } },
+            React.createElement("div", { style: secondario }, c.titolo),
+            React.createElement("div", { style: voce },
+              React.createElement("code", { style: Object.assign({}, props.codice, { flex: "1", padding: "6px 8px", borderRadius: "6px", border: "1px solid var(--ui-stroke-secondary, #2a3350)" }) }, c.comando),
+              React.createElement("button", { style: props.bottone, onClick: function () { copia(c.comando, String(i)); } }, copiato === String(i) ? "Copiato" : "Copia")));
+        })));
+  }
+
   function CostellazionePage() {
     const [stato, setStato] = hooks.useState(null);
     const [errore, setErrore] = hooks.useState(null);
@@ -283,7 +365,8 @@
               React.createElement("span", { style: { display: "block", fontSize: "12px", color: "var(--ui-text-tertiary, #8f9cc4)" } },
                 (a.snippets || "").slice(0, 160) + (ricerca.tempo ? "  (" + ricerca.tempo + " s)" : "")));
           }),
-          ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)));
+          ricerca && !ricerca.ok ? React.createElement("li", { style: { color: "#f88" } }, "Errore: " + ricerca.errore) : null)),
+      React.createElement(Impostazioni, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone }));
   }
 
   window.__HERMES_PLUGINS__.register("costellazione", CostellazionePage);
