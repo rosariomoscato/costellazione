@@ -17,7 +17,9 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 - **Guarda**: la costellazione mostra come le note si collegano. Ogni stella è una nota, più grande se è più
   collegata; i legami vengono dai link dentro le note e dalla somiglianza secondo il motore di ricerca. Passando
-  il mouse si vede il nome, con un clic si legge la nota.
+  il mouse si vede il nome, con un clic si legge la nota. Si può ingrandire con la rotella e trascinare.
+- **A tutto schermo**: "Apri grande" apre la costellazione su tutta la finestra: ricerca, legenda dei gruppi,
+  lettura delle note nel pannello a lato e chat, con le citazioni che portano alla stella.
 - **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove.
@@ -71,6 +73,8 @@ python tests/accettazione_chat.py       # chat con citazioni (serve la chiave de
 python tests/configurazione.py          # il file di configurazione
 python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di note
 python tests/mappa.py                   # la costellazione: nodi, legami, firma
+python tests/pagina.py                  # la pagina grande: dati, HTML, flusso della chat (senza rete)
+python tests/impostazioni.py            # l'installazione guidata nella scheda
 python tests/strumenti.py               # gli strumenti dell'agente, chiamati come li chiama Hermes
 ```
 
