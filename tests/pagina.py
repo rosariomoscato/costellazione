@@ -49,6 +49,14 @@ with tempfile.TemporaryDirectory() as cartella:
     (radice / "wiki" / "g1" / "beta.md").write_text("# Beta\n\nSenza frontmatter: la descrizione e' il primo paragrafo, "
                                                    "abbastanza lungo da valere come descrizione della stella.\n\nLink ad [[alfa]].\n", encoding="utf-8")
     (radice / "appunti" / "sciolta.md").write_text("# Sciolta\n\nNota in un'altra cartella che linka [[alfa]].\n", encoding="utf-8")
+    # le fonti: file sotto raw/ citati nel frontmatter (lista a blocchi), come nel second brain di Ros
+    (radice / "raw" / "libro").mkdir(parents=True)
+    (radice / "raw" / "img").mkdir(parents=True)
+    (radice / "raw" / "libro" / "estratti.md").write_text("# Estratti | Prova\n\nUna frase lunga abbastanza da valere come descrizione della fonte.\n\nAltro.\n", encoding="utf-8")
+    (radice / "raw" / "img" / "figura.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 40)
+    (radice / "wiki" / "g1" / "alfa.md").write_text(
+        "---\ndescription: La prima nota di prova\ntags: [a, b]\nfonti:\n  - raw/libro/estratti.md\n  - raw/img/figura.jpg\n  - ../alfa.md\n---\n\n# Alfa\n\n"
+        "Paragrafo di **prova**.\n\nVedi [[beta|la beta]] e [[gamma]].\n\n- punto uno\n- punto due\n", encoding="utf-8")
     env = radice / ".env"
     env.write_text("", encoding="utf-8")
     for k in list(os.environ):
@@ -72,10 +80,27 @@ with tempfile.TemporaryDirectory() as cartella:
               d["archi"] == [["appunti/sciolta", "g1/alfa"], ["g1/alfa", "g1/beta"]] and alfa["in"] == 2 and beta["in"] == 1, f"| {d['archi']}")
     controllo("dati: i correlati sono le stelle (con l'alias tolto); se non esistono restano come scritti",
               alfa["correlati"] == ["g1/beta", "gamma"] and beta["correlati"] == ["g1/alfa"], f"| {alfa['correlati']} {beta['correlati']}")
+    # ----- le fonti (file in raw/ citati nel frontmatter): come nel second brain di Ros -----
+    controllo("fonti: i file sotto raw/ non sono stelle e la lista del frontmatter (a blocchi) e' letta",
+              not any(n["id"].startswith("raw") for n in d["nodi"]) and len(d["nodi"]) == 3
+              and alfa["fonti"] == ["../alfa.md", "raw/img/figura.jpg", "raw/libro/estratti.md"], f"| {alfa['fonti']}")
+    per_fonte = {f["id"]: f for f in d["fonti"]}
+    controllo("fonti: tre fonti, ognuna contata una volta e legata all'articolo che la cita",
+              len(d["fonti"]) == 3 and all(f["n"] == 1 for f in d["fonti"])
+              and d["fonti_archi"] == [["../alfa.md", "g1/alfa"], ["raw/img/figura.jpg", "g1/alfa"], ["raw/libro/estratti.md", "g1/alfa"]], f"| {d['fonti_archi']}")
+    testo = per_fonte["raw/libro/estratti.md"]
+    controllo("fonti: la nota Markdown ha genere testo, il testo dentro e l'indirizzo del plugin per aprirla",
+              testo["genere"] == "testo" and "frase lunga" in testo["testo"] and testo["esiste"]
+              and testo["href"].startswith("/api/plugins/costellazione/pagina/file?percorso=raw%2Flibro%2Festratti.md")
+              and testo["titolo"] == "estratti", f"| {testo}")
+    controllo("fonti: l'immagine ha genere immagine; il titolo e' quello del file",
+              per_fonte["raw/img/figura.jpg"]["genere"] == "immagine" and per_fonte["raw/img/figura.jpg"]["titolo"] == "figura")
+    controllo("fonti: un percorso che esce dalla cartella non si puo' aprire (ma resta elencato)",
+              per_fonte["../alfa.md"]["esiste"] is False and per_fonte["../alfa.md"]["href"] is None)
     controllo("dati: gruppi con colore e conteggio (prima il piu' numeroso), nessuna fonte",
               [w["id"] for w in d["wiki"]] == ["g1", "appunti"] and d["wiki"][0]["n"] == 2
               and all(w["colore"].startswith("#") and len(w["colore"]) == 7 for w in d["wiki"])
-              and d["fonti"] == [] and d["fonti_archi"] == [] and d["wiki"][0]["nome"] == "g1")
+              and d["wiki"][0]["nome"] == "g1")
     controllo("dati: ogni gruppo dei nodi e' nella legenda (serve per il colore)",
               all(n["wiki"] in {w["id"] for w in d["wiki"]} for n in d["nodi"]) and per_id["appunti/sciolta"]["wiki"] == "appunti")
 
@@ -94,6 +119,11 @@ with tempfile.TemporaryDirectory() as cartella:
               and "<span>second brain</span>" not in pagina and "<span>le tue note, collegate</span>" in pagina)
     controllo("html: la firma resta dell'autore, senza il motto personale",
               "Rosario Moscato</a> · Apache 2.0" in pagina and "handcrafted by a human" not in pagina)
+    fatte = nucleo.pagina.sostituzioni_fatte(modello, pagina)
+    controllo("html: i percorsi dei file del modello passano tutti dal plugin (fonti, immagini, link dei risultati)",
+              all(fatte.values()), f"| {fatte}")
+    controllo("html: l'adattatore sa aprire i file e scaricare le immagini firmate",
+              "__COST_FILE" in pagina and "__COST_IMMAGINE" in pagina and "allow-forms" not in pagina)
 
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()
