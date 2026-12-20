@@ -33,6 +33,17 @@
 
 ## 3. Le fasi
 
+**Avanzamento al 20 dicembre 2026** (i dettagli sono in `STATO.md`):
+
+| Fase | Stato | Quando |
+|---|---|---|
+| 0. Giorno zero | **completata** | 19/12/2026 |
+| 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
+| 2. Plugin | **in corso**: fatti strumenti, nucleo generico, costellazione nella scheda, collaudo di Ros; restano installazione guidata di QMD, scelta della cartella dall'interfaccia, rifinitura della mappa | dal 20/12/2026 |
+| 3. App Desktop | da fare | |
+| 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
+| 5. Verticali | da fare | |
+
 ### Fase 0: giorno zero (1 giorno)
 
 Scopo: togliere il rischio dalle tre incognite prima di investire due settimane.
@@ -73,6 +84,8 @@ Estrarre da `serve_static.py` il pacchetto `costellazione-core`, senza cambiare 
 ### Fase 4: pubblicazione (2-3 giorni)
 
 - README (italiano e inglese), guida rapida, screenshots, `CHANGELOG`;
+- scheda del catalogo completa: `image` (2:1) e `screenshots` (fino a 6) come immagini su GitHub, per esempio
+  `https://raw.githubusercontent.com/rosariomoscato/costellazione/<sha>/docs/costellazione.png`;
 - `hermes plugins validate`, versione `0.1.0`, release su GitHub;
 - richiesta di ammissione al catalogo (PR al repository `hermes-agent`, regole 13 e 17);
 - sito minimo su `costellazione.ai` (una pagina);
