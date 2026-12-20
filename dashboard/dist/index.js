@@ -134,7 +134,7 @@
 
     hooks.useEffect(function () {   // arrivate le stelle: le dispone in una ventina di fotogrammi, poi quasi ferma
       if (!mappa || !mappa.nodi || !mappa.nodi.length || !tela.current) return;
-      const st = interno.current;
+      const st = interno.current, c = tela.current;   // c: il canvas, usato anche dal listener della rotella qui sotto
       st.nodi = mappa.nodi; st.archi = mappa.archi || []; st.iter = 0;
       st.principali = new Set(mappa.nodi.slice().sort(function (a, b) { return b.grado - a.grado; }).slice(0, 10).map(function (v) { return v.id; }));
       function misure() {
