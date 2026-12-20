@@ -38,6 +38,7 @@ class ErroreApi(Exception):
 PREDEFINITI = {
     "SB_QMD_URL": "http://localhost:8181/query",
     "SB_QMD_HEALTH": "http://localhost:8181/health",
+    "SB_QMD_COLLEZIONE": "wiki",   # nome della collezione in QMD (il second brain di Ros usa "wiki"); separare con virgole
     # Costruttore di query: modello economico, gratis nel piano gratuito di Vercel AI Gateway.
     "SB_RICERCA_BASE_URL": "https://ai-gateway.vercel.sh/v1",
     "SB_RICERCA_MODEL": "openai/gpt-5-nano,amazon/nova-lite",   # nell'ordine: il primo ha 5 richieste al minuto nel piano gratuito
@@ -282,6 +283,11 @@ class Api:
         cartella = self.radice / "wiki"
         try:
             files = sorted(cartella.glob("*/indice_wiki.md"))
+        except OSError:
+            files = []
+        if not files:
+            return self._titoli_generici()        # cartella qualsiasi: niente struttura wiki/ e indice_wiki.md
+        try:
             firma = tuple(p.stat().st_mtime_ns for p in files)
         except OSError:
             return self._titoli[1]
@@ -308,6 +314,49 @@ class Api:
             if titoli:
                 righe.append(f"{nomi.get(p.parent.name, p.parent.name)}: " + " · ".join(titoli))
         elenco = "\n".join(righe)
+        self._titoli = (firma, elenco)
+        return elenco
+
+    def _titoli_generici(self, massimo=600):
+        """Vocabolario per il costruttore di query su una cartella qualsiasi di note Markdown.
+
+        Ogni file e' un articolo: il titolo e' il primo ``# `` del file, altrimenti il nome del file; il gruppo
+        e' la prima cartella del percorso (``note`` per i file in radice). I file interni (ESCLUSI), nascosti
+        e ``node_modules`` non contano. Lo stesso elenco serve alla mappa della scheda.
+        """
+        radice = self.radice
+        try:
+            file_note = [p for p in sorted(radice.rglob("*.md"))
+                         if not ESCLUSI.search(p.relative_to(radice).as_posix())
+                         and not any(x.startswith(".") or x == "node_modules" for x in p.relative_to(radice).parts)]
+        except OSError:
+            return self._titoli[1]
+        try:
+            firma = tuple(p.stat().st_mtime_ns for p in file_note[:massimo])
+        except OSError:
+            return self._titoli[1]
+        if firma == self._titoli[0]:
+            return self._titoli[1]
+        gruppi = {}
+        for p in file_note[:massimo]:
+            titolo = ""
+            try:
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    for _ in range(40):
+                        riga = fh.readline()
+                        if not riga:
+                            break
+                        if riga.startswith("# "):
+                            titolo = pulisci_titolo(riga[2:].strip())
+                            break
+            except OSError:
+                continue
+            if not titolo:
+                titolo = pulisci_titolo(p.stem.replace("_", " "))
+            parti = p.relative_to(radice).parts
+            gruppo = parti[0] if len(parti) > 1 else "note"
+            gruppi.setdefault(gruppo, []).append(titolo)
+        elenco = "\n".join(f"{g}: " + " · ".join(t) for g, t in gruppi.items())
         self._titoli = (firma, elenco)
         return elenco
 
@@ -404,7 +453,7 @@ class Api:
         inizio = time.time()
         try:
             risposta = _http(self.opzione("SB_QMD_URL"),
-                             {"searches": voci, "collections": ["wiki"], "limit": limite, "rerank": False},
+                             {"searches": voci, "collections": self.opzione("SB_QMD_COLLEZIONE").split(","), "limit": limite, "rerank": False},
                              timeout=120)
         except ErroreApi as e:
             raise ErroreApi("qmd_irraggiungibile", "il motore di ricerca sul PC non risponde: " + e.messaggio,
@@ -439,6 +488,11 @@ class Api:
             elif parti[0] == "raw":
                 voce["id"] = percorso
                 fonti.append(voce)
+            elif parti[0] not in ("wiki", "raw"):
+                # Cartella generica (il prodotto): ogni Markdown e' un articolo, il gruppo e' la sua cartella.
+                voce["id"] = percorso[:-3]
+                voce["wiki"] = parti[0] if len(parti) > 1 else ""
+                articoli.append(voce)
         return articoli, fonti
 
     # ----- operazioni -----
