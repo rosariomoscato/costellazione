@@ -67,7 +67,10 @@ def _api():
             sys.path.insert(0, radice_lib)
         from costellazione_core import avvio
 
-        _API = avvio.crea_api()
+        # La casa di Hermes dalla posizione del plugin installato (HERMES_HOME/plugins/costellazione); nei test
+        # dal repository si cade sull'ambiente.
+        casa = QUI.parents[1] if (QUI.parents[1] / "plugins").is_dir() else None
+        _API = avvio.crea_api(casa=casa)
     return _API
 
 

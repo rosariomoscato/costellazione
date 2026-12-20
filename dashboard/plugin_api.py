@@ -89,6 +89,18 @@ def chiedi(d: Domanda):
 _NUCLEO_API = None
 
 
+def _casa():
+    """La casa di Hermes, dalla posizione del plugin installato (``HERMES_HOME/plugins/costellazione/dashboard``).
+    Non dalla variabile d'ambiente: nei processi figli dell'host puo' mancare o puntare altrove (visto il
+    20/12/2026: una dashboard isolata con un HERMES_HOME temporaneo ha scritto il file di configurazione nella
+    casa vera)."""
+    return QUI.parents[2]
+
+
+def _file_configurazione():
+    return _casa() / "costellazione.toml"
+
+
 def _nucleo():
     """Il nucleo (costellazione_core) sta in ``lib/``, accanto a questo file.
 
@@ -109,7 +121,7 @@ def _api_nucleo():
     "Rileggi la configurazione" che butta questa istanza."""
     global _NUCLEO_API
     if _NUCLEO_API is None:
-        _NUCLEO_API = _nucleo().avvio.crea_api()
+        _NUCLEO_API = _nucleo().avvio.crea_api(casa=_casa())
     return _NUCLEO_API
 
 
@@ -175,11 +187,7 @@ _MAPPA_SERRATURA = threading.Lock()
 
 
 def _file_mappa():
-    return avvio_casa_hermes() / "cache" / "costellazione-mappa.json"
-
-
-def avvio_casa_hermes():
-    return _nucleo().avvio.casa_hermes()
+    return _casa() / "cache" / "costellazione-mappa.json"
 
 
 def _avvia_mappa(ricomincia=False):
@@ -283,7 +291,7 @@ _VERSIONI_QMD = {}
 def _impostazioni():
     api = _api_nucleo()
     avvio = _nucleo().avvio
-    nodo, qmd = avvio.node_info(), avvio.trova_qmd()
+    nodo, qmd = avvio.node_info(), avvio.trova_qmd(casa=_casa())
     chiave = tuple(qmd["comando"] or [])
     if qmd["ok"] and chiave not in _VERSIONI_QMD:
         _VERSIONI_QMD[chiave] = avvio.versione_qmd(qmd)      # costa un avvio di Node: si legge una volta sola
@@ -324,7 +332,7 @@ def imposta_cartella(c: Cartella):
     valida, dettaglio = avvio.cartella_valida(c.cartella)
     if not valida:
         return {"ok": False, "errore": dettaglio}
-    percorso = _nucleo().config.scrivi({"cartella": dettaglio})
+    percorso = _nucleo().config.scrivi({"cartella": dettaglio}, percorso=_file_configurazione())
     _NUCLEO_API = None
     return {"ok": True, "file": str(percorso), "cartella": dettaglio}
 
@@ -337,7 +345,7 @@ def imposta_collezione(c: Collezione):
     nome = re.sub(r"[^A-Za-z0-9_-]", "", c.collezione or "")[:40]
     if not nome:
         return {"ok": False, "errore": "nome della collezione non valido: lettere, numeri, - e _"}
-    percorso = _nucleo().config.scrivi({"collezione": nome})
+    percorso = _nucleo().config.scrivi({"collezione": nome}, percorso=_file_configurazione())
     _NUCLEO_API = None
     return {"ok": True, "file": str(percorso), "collezione": nome}
 
@@ -357,7 +365,7 @@ def _indice_lavoro():
     try:
         api = _api_nucleo()
         avvio = _nucleo().avvio
-        qmd = avvio.trova_qmd()
+        qmd = avvio.trova_qmd(casa=_casa())
         if not qmd["ok"]:
             raise RuntimeError("QMD non trovato: installalo con i comandi qui sopra, poi ripremi Indicizza")
 
@@ -366,7 +374,7 @@ def _indice_lavoro():
                 _INDICE["righe"] = (_INDICE["righe"] + [testo])[-80:]
 
         esito = avvio.aggiorna_indice(qmd, avvio.ambiente_qmd(api), riga=riga,
-                                      cartella_lavoro=(avvio.casa_hermes() / "tools" / "qmd") if qmd["locale"] else None)
+                                      cartella_lavoro=(_casa() / "tools" / "qmd") if qmd["locale"] else None)
         with _INDICE_SERRATURA:
             _INDICE.update(stato="pronta" if esito["ok"] else "errore",
                            errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}")
