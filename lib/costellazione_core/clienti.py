@@ -15,18 +15,23 @@ class ClienteHermes:
     senza ``ctx``: questa e' la strada per usare comunque il modello dell'utente.
     """
 
-    def completa(self, messaggi, max_tokens, json_mode=False):
+    def completa(self, messaggi, max_tokens, json_mode=False, scopo="chat"):
+        """``scopo`` distingue le due chiamate del nucleo: ``"costruttore"`` (scrivere le sotto-query in
+        JSON) e ``"chat"`` (la risposta con citazioni). Il costruttore va su un compito ausiliario di
+        Hermes pensato per le riscritture di query: modello rapido, ragionamento spento, pochi secondi.
+        La risposta resta sul modello principale dell'utente. ``task=None`` = modello principale."""
         from agent.auxiliary_client import call_llm
 
         percorso: dict = {}
+        task = "memory_query_rewrite" if scopo == "costruttore" else None
         extra = {"response_format": {"type": "json_object"}} if json_mode else None
         try:
-            r = call_llm(task=None, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
+            r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
                          timeout=120, route_info=percorso, extra_body=extra)
         except Exception:
             if not json_mode:
                 raise
-            r = call_llm(task=None, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
+            r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
                          timeout=120, route_info=percorso)   # modello che non accetta response_format
         scelte = getattr(r, "choices", None)
         testo = getattr(getattr(scelte[0], "message", None), "content", "") if scelte else ""
@@ -49,8 +54,9 @@ class ClienteFinto:
         self.risposta = risposta
         self.chiamate = []
 
-    def completa(self, messaggi, max_tokens, json_mode=False):
-        self.chiamate.append({"json_mode": json_mode, "max_tokens": max_tokens, "ruoli": [m["role"] for m in messaggi]})
+    def completa(self, messaggi, max_tokens, json_mode=False, scopo="chat"):
+        self.chiamate.append({"json_mode": json_mode, "max_tokens": max_tokens, "scopo": scopo,
+                              "ruoli": [m["role"] for m in messaggi]})
         if json_mode:
             return self.json_testo, {"modello": "finto", "provider": "prova"}
         return self.risposta, {"modello": "finto", "provider": "prova", "token_in": 10, "token_out": 5, "costo": 0.0}

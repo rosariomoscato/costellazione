@@ -169,10 +169,13 @@ def _loopback(nome):
 class Api:
     """Stato delle API della costellazione: segreti letti da .env, limiti, diagnostica in memoria."""
 
-    def __init__(self, radice, env_file):
+    def __init__(self, radice, env_file, configurazione=None):
         self.radice = Path(radice)
         self.env_file = Path(env_file)
         self.lock = threading.Lock()
+        # Valori scelti esplicitamente dal chiamante (per esempio dal file di configurazione del
+        # plugin, vedi config.py): vincono sull'ambiente e sul .env. Quando mancano, niente cambia.
+        self.espliciti = {str(k): str(v) for k, v in (configurazione or {}).items() if v is not None}
         self.da_env = {}
         self.env_mtime = None
         self.istanti_ricerca = deque()
@@ -219,7 +222,10 @@ class Api:
             self.da_env, self.env_mtime = diz, mtime
 
     def valore(self, nome, predefinito=""):
-        """Valore dall'ambiente del processo, altrimenti da .env (ricaricato se il file cambia)."""
+        """Valore scelto esplicitamente, altrimenti dall'ambiente del processo, altrimenti da .env
+        (ricaricato se il file cambia)."""
+        if nome in self.espliciti:
+            return self.espliciti[nome]
         v = os.environ.get(nome)
         if v:
             return v.strip().strip('"').strip("'")
@@ -346,7 +352,8 @@ class Api:
             }
             try:
                 if self.cliente is not None:
-                    contenuto, info = self.cliente.completa(messaggi, 360 if con_hyde else 200, json_mode=True)
+                    contenuto, info = self.cliente.completa(messaggi, 360 if con_hyde else 200, json_mode=True,
+                                                            scopo="costruttore")
                 else:
                     risposta = self._chiama_modello(url, corpo, intestazioni)
                     contenuto = ((risposta.get("choices") or [{}])[0].get("message") or {}).get("content")

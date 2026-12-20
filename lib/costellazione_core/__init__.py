@@ -1,4 +1,5 @@
 """Costellazione, nucleo: ricerca semantica e chat con citazioni sopra una knowledge base."""
+from . import config  # noqa: F401  (configurazione esplicita: config.carica())
 from .api import (  # noqa: F401
     ESCLUSI,
     ISTRUZIONI,
@@ -14,4 +15,4 @@ from .api import (  # noqa: F401
     pulisci_titolo,
 )
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
