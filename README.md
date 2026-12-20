@@ -88,6 +88,20 @@ Chi usa Hermes e ha note in Markdown (Obsidian, UpNote esportata, repository di 
 In seguito, i pacchetti per professionisti: **Costellazione Legal** e **Costellazione Fisco**, per interrogare
 contratti, sentenze e documenti di studio con citazioni precise fino alla pagina.
 
+## Autore
+
+**Costellazione** è di [Rosario Moscato](https://rosmoscato.xyz): ingegnere specializzato in AI, consulente e
+formatore, lavora su applicazioni, fine-tuning e messa in produzione di modelli, sull'etica e la "psicologia" delle
+AI; insegna, tiene conferenze e scrive libri sul tema. Il prodotto nasce dal suo secondo cervello personale (note in
+Markdown) e ne è la versione riusabile per chiunque usi Hermes.
+
+## Segnalazioni
+
+Per **bug, commenti, idee e domande** apri una issue su GitHub:
+[github.com/rosariomoscato/costellazione/issues](https://github.com/rosariomoscato/costellazione/issues).
+In italiano o in inglese. Per un bug, scrivi che cosa hai fatto, che cosa ti aspettavi, che cosa è successo invece e,
+se li conosci, la versione del plugin e di Hermes.
+
 ## Modello
 
 Open core: il nucleo è libero, con licenza [Apache 2.0](LICENSE). I pacchetti verticali e il supporto sono a pagamento.
