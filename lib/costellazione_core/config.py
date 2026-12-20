@@ -24,6 +24,7 @@ from pathlib import Path
 NOMI = {   # nome nel file -> variabile che il nucleo legge
     "qmd_url": "SB_QMD_URL",
     "qmd_health": "SB_QMD_HEALTH",
+    "collezione": "SB_QMD_COLLEZIONE",
     "passaggi": "SB_CHIEDI_PASSAGGI",
     "max_token": "SB_CHIEDI_MAX_TOKEN",
     "caratteri": "SB_CHIEDI_CARATTERI",

@@ -42,7 +42,11 @@ def main():
         esiti.append((nome, ok))
         print(("OK   " if ok else "NO   ") + nome)
 
-    prova("configurazione predefinita identica", dict(originale.PREDEFINITI), dict(nucleo.PREDEFINITI))
+    # Il nucleo puo' aggiungere chiavi (per esempio SB_QMD_COLLEZIONE): i valori dell'originale devono restare identici.
+    aggiunte = sorted(set(nucleo.PREDEFINITI) - set(originale.PREDEFINITI))
+    prova("configurazione predefinita identica (valori dell'originale)", dict(originale.PREDEFINITI),
+          {k: nucleo.PREDEFINITI[k] for k in originale.PREDEFINITI})
+    print(f"     chiavi aggiunte dal nucleo rispetto all'originale: {aggiunte}")
     prova("istruzioni del costruttore identiche", (originale.ISTRUZIONI, originale.ISTRUZIONI_SENZA_HYDE),
           (nucleo.ISTRUZIONI, nucleo.ISTRUZIONI_SENZA_HYDE))
     prova("istruzioni della chat identiche", originale.ISTRUZIONI_CHAT, nucleo.ISTRUZIONI_CHAT)
