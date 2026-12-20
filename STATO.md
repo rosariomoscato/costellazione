@@ -68,6 +68,7 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 20/12/2026 | Fase 2: strumenti per l'agente | `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi`; test 5/5; commit `cbaf891` |
 | 20/12/2026 | Fase 2: nucleo generico | qualsiasi cartella di note; collezione QMD configurabile; parità 17/17, generica 7/7; commit `863ef6f` |
 | 20/12/2026 | Fase 2: la costellazione nella scheda | 114 stelle, 256 legami in 5 s; costruzione in background, risultato conservato, stelle cliccabili; vista e provata nel browser; commit `d961c1c` |
+| 20/12/2026 | Fase 2: **collaudo di Ros** (7 passi) | costellazione nella sua dashboard (114/256); clic su stella e "Cerca questa nota" ok; chat `glm-5.4` recupero **2,91 s**; voce "Costellazione" in fondo alla barra e apre la scheda; `costellazione_stato` e `costellazione_cerca` chiamati dall'agente (3,16 s, 5 articoli). Due difetti trovati da lui e chiusi: handler(args) dei plugin (commit `5300456`) e gateway che non ricarica `tools.py` (disable/enable) |
 
 ## Decisioni prese
 
