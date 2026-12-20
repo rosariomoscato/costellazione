@@ -3,11 +3,14 @@
 Il modello e' quello del second brain personale (``tools/costellazione-modello.html``), usato **tal quale**:
 mappa a tutto schermo, ricerca, scheda della nota, chat. Qui si prepara lo stesso ``DATI``
 (``aggiornato``, ``wiki``, ``nodi``, ``archi``, ``fonti``, ``fonti_archi``) da una cartella qualsiasi di note,
-con due accorgimenti:
+con gli accorgimenti del prodotto:
 
 - gli **id** delle stelle sono quelli di ``Api.classifica`` (``gruppo/articolo`` dentro ``wiki/``, altrimenti il
   percorso senza ``.md``): cosi' una citazione della chat trova la sua stella;
-- senza una cartella ``raw/`` di fonti non ci sono fonti: ``fonti`` e ``fonti_archi`` restano vuoti.
+- i file sotto una cartella ``raw/`` non sono stelle: sono le **fonti**, cioe' i documenti citati nel frontmatter
+  ``fonti:`` degli articoli (convenzione del second brain di Ros), legati agli articoli che li citano. Senza ``raw/``
+  non ci sono fonti e la legenda non le mostra;
+- i file (fonti, immagini) si aprono e si mostrano passando dal backend del plugin (la dashboard chiede la sessione).
 
 Dentro la scheda del plugin la pagina viene incorporata e le sue quattro chiamate (``/api/stato``,
 ``/api/riscalda``, ``/api/cerca``, ``/api/chiedi``) sono deviate al backend del plugin da ``ADATTATORE``.
@@ -17,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +28,13 @@ from . import mappa
 
 COLORI = ["#7aa2ff", "#5fd3b0", "#f2b35c", "#e07a8b", "#b48cff", "#6cc7e8", "#9bd16a", "#ff9f6e"]
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
+CARTELLA_FONTI = "raw"
+PERCORSO_FILE = "/api/plugins/costellazione/pagina/file?percorso="
+MASSIMO_TESTO_FONTE = 30_000
+ESTENSIONI = {
+    "immagine": ("jpg", "jpeg", "png", "gif", "webp"),
+    "pdf": ("pdf",), "testo": ("md",), "documento": ("pptx", "docx", "xlsx", "epub"),
+}
 
 
 def identifica(percorso_id):
@@ -34,21 +45,41 @@ def identifica(percorso_id):
     return percorso_id, parti[0] if len(parti) > 1 else "note"
 
 
+def e_fonte(nota):
+    """Una nota sotto ``raw/`` (o un indice ``indice*.md``) non e' una stella."""
+    parti = nota["id"].split("/")
+    return parti[0] == CARTELLA_FONTI or Path(nota["id"]).name.startswith("indice")
+
+
 def separa_frontmatter(testo):
-    """(metadati semplici, corpo): il blocco ``--- ... ---`` in testa, se c'e'."""
+    """(metadati semplici, corpo): il blocco ``--- ... ---`` in testa, se c'e'.
+
+    Valori ``[a, b]`` su una riga o liste a blocchi (``chiave:`` seguita da righe ``- valore``) diventano liste.
+    """
     m = FRONTMATTER.match(testo)
     if not m:
         return {}, testo
-    meta = {}
+    meta, corrente = {}, None
     for riga in m.group(1).splitlines():
-        if ":" not in riga or riga.startswith((" ", "\t")):
+        r = riga.strip()
+        if not r or r.startswith("#"):
             continue
-        chiave, valore = riga.split(":", 1)
-        valore = valore.strip().strip('"').strip("'")
-        if valore.startswith("[") and valore.endswith("]"):
-            meta[chiave.strip().lower()] = [x.strip().strip('"').strip("'") for x in valore[1:-1].split(",") if x.strip()]
-        else:
-            meta[chiave.strip().lower()] = valore
+        if r.startswith("- "):
+            if corrente:
+                if not isinstance(meta.get(corrente), list):
+                    meta[corrente] = []
+                meta[corrente].append(r[2:].strip().strip('"').strip("'"))
+            continue
+        if ":" in riga and not riga.startswith((" ", "\t")):
+            chiave, valore = riga.split(":", 1)
+            corrente = chiave.strip().lower()
+            valore = valore.strip().strip('"').strip("'")
+            if valore.startswith("[") and valore.endswith("]"):
+                meta[corrente] = [x.strip().strip('"').strip("'") for x in valore[1:-1].split(",") if x.strip()]
+            elif valore:
+                meta[corrente] = valore
+            else:
+                meta[corrente] = []
     return meta, testo[m.end():]
 
 
@@ -66,16 +97,97 @@ def descrizione(corpo, meta):
     return ""
 
 
+def etichetta_fonte(percorso):
+    """Il nome della fonte come lo mostra la pagina (quello del second brain, portato tal quale)."""
+    nome = percorso.replace("\\", "/").split("/")[-1]
+    nome = re.sub(r"\.(md|pdf|jpg|jpeg|png|pptx|docx|epub|mp4)$", "", nome, flags=re.I)
+    nome = re.sub(r"_COMPILED\d?$", "", nome)
+    nome = re.sub(r"_(SKIPPED|FAIL\d?|FAILED)$", "", nome)
+    if nome.startswith("#"):
+        corpo = nome[1:].strip()
+        if re.search(r"\s{2,}", corpo):
+            nome = re.split(r"\s{2,}", corpo, maxsplit=1)[1].strip()
+        elif "_" in corpo:
+            nome = corpo.split("_", 1)[1].strip()
+        else:
+            nome = corpo
+    nome = re.sub(r"\s+", " ", nome).strip()
+    m = re.match(r"^File\.jpg (\d+)$", nome) or re.match(r"^File (\d+)$", nome)
+    if m:
+        nome = "Immagine " + m.group(1)
+    return nome or percorso
+
+
+def base_allegato(percorso):
+    """Nome del file immagine senza estensione e senza suffisso di compilazione."""
+    nome = percorso.replace("\\", "/").split("/")[-1]
+    nome = re.sub(r"\.(jpg|jpeg|png|gif|webp)$", "", nome, flags=re.I)
+    return re.sub(r"_COMPILED\d?$", "", nome)
+
+
+def info_fonte(radice, percorso):
+    """Genere della fonte, indirizzo per aprirla (dal backend del plugin) e testo delle note Markdown.
+
+    Solo file dentro la cartella delle note: un percorso che ne esce non si puo' aprire.
+    """
+    radice = Path(radice).resolve()
+    try:
+        p = (radice / percorso).resolve()
+        dentro = radice in p.parents
+    except OSError:
+        p, dentro = None, False
+    est = (p.suffix.lower().lstrip(".") if p else "")
+    genere = next((g for g, estensioni in ESTENSIONI.items() if est in estensioni), "file")
+    esiste = bool(dentro and p and p.is_file())
+    testo = ""
+    if esiste and genere == "testo":
+        try:
+            testo = p.read_text(encoding="utf-8", errors="replace")[:MASSIMO_TESTO_FONTE]
+        except OSError:
+            testo = ""
+    return {"esiste": esiste, "genere": genere, "href": PERCORSO_FILE + urllib.parse.quote(percorso, safe="") if dentro else None, "testo": testo}
+
+
+def legami(radice, note, per_id, per_nome):
+    """(legami tra articoli senza doppioni, link in entrata per articolo): ``[[nome]]`` e ``](percorso.md)``.
+
+    ``[[nome]]`` senza percorso cerca il file con quel nome in tutta la cartella, altrimenti nel gruppo della nota.
+    """
+    archi, entranti = set(), {}
+    for n in note:
+        sorgente = per_id[n["id"]]
+        testo = mappa._leggi(radice, n["percorso"])
+        bersagli = [b.strip() for b in mappa.LINK_WIKI.findall(testo)] + [b.strip() for b in mappa.LINK_MD.findall(testo)]
+        gruppo = identifica(n["id"])[1]
+        for b in bersagli:
+            b = urllib.parse.unquote(b).replace("\\", "/").strip().rstrip("/")
+            b = b.split("|")[0].strip()
+            candidati = []
+            if "/" in b or b.lower().endswith(".md"):
+                base = Path(n["id"]).parent
+                risolto = Path(base, b).as_posix()
+                candidati = [risolto[:-3] if risolto.lower().endswith(".md") else risolto,
+                             Path(b).as_posix()[:-3] if b.lower().endswith(".md") else b]
+            else:
+                candidati = [per_nome.get(b.lower()), gruppo + "/" + b]
+            for c in candidati:
+                if c and c in per_id.values() and c != sorgente:
+                    archi.add(tuple(sorted((sorgente, c))))
+                    entranti[c] = entranti.get(c, 0) + 1
+                    break
+    return sorted(list(a) for a in archi), entranti
+
+
 def dati(api, radice, massimo=800):
     """Il ``DATI`` della pagina per la cartella configurata."""
     radice = Path(radice)
-    note = mappa.elenco_note(radice, massimo=massimo)
+    tutte = mappa.elenco_note(radice, massimo=massimo)
+    note = [n for n in tutte if not e_fonte(n)]
     per_id = {n["id"]: identifica(n["id"])[0] for n in note}      # id della mappa -> id della pagina
     per_nome = {}
     for i in per_id.values():
         per_nome.setdefault(Path(i).name.lower(), i)
-    nodi = []
-    gruppi = {}
+    nodi, gruppi = [], {}
     for n in note:
         identificatore, gruppo = per_id[n["id"]], identifica(n["id"])[1]
         testo = mappa._leggi(radice, n["percorso"])
@@ -83,30 +195,55 @@ def dati(api, radice, massimo=800):
         tags = meta.get("tags") or meta.get("tag") or []
         if isinstance(tags, str):
             tags = [x.strip() for x in tags.split(",") if x.strip()]
+        fonti = meta.get("fonti") or []
+        if isinstance(fonti, str):
+            fonti = [fonti]
         correlati = []
         for grezzo in mappa.LINK_WIKI.findall(corpo):             # [[nome|etichetta]] -> la stella, se esiste
             bersaglio = grezzo.split("|")[0].strip()
             candidati = [bersaglio if "/" in bersaglio else gruppo + "/" + bersaglio, per_nome.get(bersaglio.lower())]
             correlati.append(next((c for c in candidati if c in per_id.values()), grezzo.strip()))
-        nodo = {
+        nodi.append({
             "id": identificatore, "wiki": gruppo, "titolo": n["titolo"], "desc": descrizione(corpo, meta),
-            "tags": tags, "corpo": corpo.strip(), "correlati": correlati,
-            "fonti": [], "in": 0,
-        }
-        nodi.append(nodo)
+            "tags": tags, "corpo": corpo.strip(), "correlati": correlati, "fonti": sorted(set(fonti)), "in": 0,
+        })
         gruppi.setdefault(gruppo, 0)
         gruppi[gruppo] += 1
-    archi = set()
-    for a, b in mappa.legami_espliciti(radice, note):
-        if a in per_id and b in per_id:
-            archi.add(tuple(sorted((per_id[a], per_id[b]))))
-    archi = sorted(list(a) for a in archi)
-    entranti = {n["id"]: 0 for n in nodi}
-    for a, b in archi:                 # ogni legame conta come un link in entrata per entrambe le stelle
-        entranti[a] += 1
-        entranti[b] += 1
+    archi, entranti = legami(radice, note, per_id, per_nome)
     for n in nodi:
-        n["in"] = entranti[n["id"]]
+        n["in"] = entranti.get(n["id"], 0)
+
+    # le fonti: documenti in raw/ citati nel frontmatter degli articoli, legati a chi li citano
+    fonti, fonti_archi = {}, []
+    for a in nodi:
+        for f in a["fonti"]:
+            if f not in fonti:
+                fonti[f] = {"id": f, "titolo": etichetta_fonte(f), "n": 0, "desc": f}
+                fonti[f].update(info_fonte(radice, f))
+            fonti[f]["n"] += 1
+            fonti_archi.append([f, a["id"]])
+    # dentro le note, punta ai file immagine rinominati alla compilazione (convenzione del second brain)
+    citazioni_nota = {}
+    for a in nodi:
+        note_testo = [x for x in a["fonti"] if x.lower().endswith(".md")]
+        immagini = [x for x in a["fonti"] if re.search(r"\.(jpg|jpeg|png|gif|webp)$", x, re.I)]
+        for nota in note_testo:
+            posto = citazioni_nota.setdefault(nota, {})
+            for im in immagini:
+                posto.setdefault(base_allegato(im), []).append(im)
+    for f in fonti.values():
+        if f.get("genere") != "testo" or not f.get("testo"):
+            continue
+        testo = f["testo"]
+        for base, elenco in citazioni_nota.get(f["id"], {}).items():
+            if not elenco:
+                continue
+            finale = re.sub(r"\.(jpg|jpeg|png|gif|webp)$", "", elenco[0].split("/")[-1], flags=re.I)
+            testo = re.sub(re.escape(base) + r"(?=\.(?:jpg|jpeg|png|gif|webp))", finale, testo, flags=re.I)
+            testo = re.sub(re.escape(base.replace(" ", "%20")) + r"(?=\.(?:jpg|jpeg|png|gif|webp))",
+                           finale.replace(" ", "%20"), testo, flags=re.I)
+        f["testo"] = testo
+
     ordine = sorted(gruppi, key=lambda g: (-gruppi[g], g))
     return {
         "aggiornato": datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -114,8 +251,8 @@ def dati(api, radice, massimo=800):
                  for i, g in enumerate(ordine)],
         "nodi": nodi,
         "archi": archi,
-        "fonti": [],
-        "fonti_archi": [],
+        "fonti": sorted(fonti.values(), key=lambda f: (-f["n"], f["titolo"])),
+        "fonti_archi": fonti_archi,
     }
 
 
@@ -126,6 +263,7 @@ ADATTATORE = """<script>
   var SDK = window.parent && window.parent.__HERMES_PLUGIN_SDK__;
   if (!SDK || !SDK.authedFetch || window.parent === window) return;
   var BASE = "/api/plugins/costellazione/pagina";
+  var FILE = BASE + "/file?percorso=";
   window.fetch = function (url, opzioni) {
     opzioni = opzioni || {};
     var u = String(url);
@@ -136,6 +274,25 @@ ADATTATORE = """<script>
     if (u.indexOf("/api/chiedi") >= 0) return SDK.authedFetch(BASE + "/chiedi", o);
     return Promise.reject(new Error("chiamata non prevista: " + u));
   };
+  // I file (fonti, immagini) li serve il backend del plugin, che vuole la sessione: si scaricano firmati e si aprono.
+  window.__COST_FILE = function (p) { return FILE + encodeURIComponent(String(p).replace(/^\\.\\.\\//, "")); };
+  function scarica(url) { return SDK.authedFetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }); }
+  window.__COST_IMMAGINE = function (img) {
+    var src = img.getAttribute("src") || "";
+    if (src.indexOf(FILE) === 0 && !img.getAttribute("data-scaricata")) {
+      img.setAttribute("data-scaricata", "1");
+      scarica(src).then(function (b) { img.src = URL.createObjectURL(b); })
+        .catch(function () { if (typeof window.provaImmagine === "function") window.provaImmagine(img); });
+      return;
+    }
+    if (typeof window.provaImmagine === "function") window.provaImmagine(img);
+  };
+  document.addEventListener("click", function (ev) {
+    var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+    if (!a || (a.getAttribute("href") || "").indexOf(FILE) !== 0) return;
+    ev.preventDefault();
+    scarica(a.getAttribute("href")).then(function (b) { window.open(URL.createObjectURL(b), "_blank"); });
+  }, true);
   // Senza fonti la voce "Fonti in raw 0" della legenda non dice nulla: la si toglie.
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("#legenda label").forEach(function (l) {
@@ -145,9 +302,19 @@ ADATTATORE = """<script>
 })();
 </script>"""
 
+# Nel modello, i percorsi dei file sono relativi alla pagina servita dal servizio: qui passano dal backend del plugin.
+SOSTITUZIONI = [
+    ("baseCartella() + '../' + codificaPercorso(cartella + pulito)", "window.__COST_FILE(cartella + pulito)"),
+    ("a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');", "a.href = window.__COST_FILE(x.percorso);"),
+    ("window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')",
+     "window.open(window.__COST_FILE(c.percorso), '_blank', 'noopener')"),
+    ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
+    ('alt="anteprima del documento">', 'alt="anteprima del documento" onerror="window.__COST_IMMAGINE(this)">'),
+]
+
 
 def html(modello, dati_pagina):
-    """Il modello con i dati iniettati e l'adattatore delle chiamate in testa."""
+    """Il modello con i dati iniettati, l'adattatore delle chiamate in testa e i percorsi dei file deviati al plugin."""
     testo = json.dumps(dati_pagina, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     pagina = modello.replace("@@DATI@@", testo, 1)
     pagina = pagina.replace("<title>Costellazione · second brain</title>", "<title>Costellazione</title>", 1)
@@ -156,7 +323,15 @@ def html(modello, dati_pagina):
     pagina = re.sub(r'<p id="firma">.*?</p>',
                     '<p id="firma"><a href="https://rosmoscato.xyz" target="_blank" rel="noopener noreferrer">Rosario Moscato</a> · Apache 2.0<br>'
                     'ricerca e chat locali: i documenti restano sul tuo computer</p>', pagina, count=1, flags=re.S)
+    for vecchio, nuovo in SOSTITUZIONI:
+        pagina = pagina.replace(vecchio, nuovo)
     return pagina.replace("<head>", "<head>" + ADATTATORE, 1)
+
+
+def sostituzioni_fatte(modello, pagina):
+    """Quante delle sostituzioni dei percorsi sono avvenute (per i test: il modello e' usato tal quale)."""
+    return {vecchio: (vecchio not in pagina and (vecchio in modello or pagina.count(nuovo) > modello.count(nuovo)))
+            for vecchio, nuovo in SOSTITUZIONI}
 
 
 def cornice(evento, dato):

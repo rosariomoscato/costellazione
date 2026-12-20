@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -444,6 +444,20 @@ def pagina():
 def pagina_stato():
     """La pagina chiede se il servizio c'e': dentro il plugin c'e' sempre."""
     return {"ok": True}
+
+
+@router.get("/pagina/file")
+def pagina_file(percorso: str = ""):
+    """Un file della cartella delle note (fonti, immagini): la dashboard chiede la sessione, un ``<img>`` no."""
+    radice = Path(_api_nucleo().radice).resolve()
+    try:
+        p = (radice / unquote(percorso).replace("\\", "/")).resolve()
+        dentro = radice in p.parents
+    except (OSError, ValueError):
+        p, dentro = None, False
+    if not dentro or not p.is_file():
+        return {"ok": False, "errore": "file non trovato nella cartella delle note"}
+    return FileResponse(str(p))
 
 
 @router.post("/pagina/cerca")

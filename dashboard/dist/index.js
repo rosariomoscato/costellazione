@@ -383,7 +383,9 @@
       Object.assign(errore.style, { padding: "18px", color: "#f88", display: "none" });
       const cornice = document.createElement("iframe");
       cornice.title = "Costellazione";
-      cornice.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      // allow-forms: senza, il browser blocca l'invio del form della chat (il clic su "Chiedi" non faceva nulla);
+      // allow-popups: i link alle fonti e ai siti si aprono in una finestra nuova.
+      cornice.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox");
       Object.assign(cornice.style, { flex: "1 1 auto", width: "100%", border: 0, background: "#070b18", opacity: 0 });
       velatura.append(bara, errore, cornice);
       document.body.appendChild(velatura);
