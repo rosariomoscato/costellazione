@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -38,6 +39,10 @@ def _ctx():
 
 class Domanda(BaseModel):
     domanda: str
+
+
+class Ragionamento(BaseModel):
+    ragionamento: str = ""   # "none" = Veloce; "" = l'impostazione di Hermes (Ragionata)
 
 
 @router.get("/stato")
@@ -68,12 +73,15 @@ def chiedi(d: Domanda):
             return {"ok": True, "risposta": "La knowledge base non copre questa domanda.", "fonti": [],
                     "modello": None, "provider": None, "tempo_recupero": prepara["tempo_recupero"]}
         pezzi, info = [], {}
+        inizio = time.time()
         for tipo, dato in api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]),
                                           int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900)):
             if tipo == "pezzo":
                 pezzi.append(dato)
             else:
                 info = dato or {}
+        _nucleo().pagina.annota(api, f"scheda · recupero {prepara['tempo_recupero']} s · totale {time.time() - inizio:.1f} s"
+                                  f" · via {info.get('via')} · modello {info.get('modello')} · {len(''.join(pezzi))} caratteri")
         return {
             "ok": True,
             "risposta": "".join(pezzi),
@@ -305,6 +313,7 @@ def _impostazioni():
         "qmd": {"ok": qmd["ok"], "versione": _VERSIONI_QMD.get(chiave), "origine": qmd["origine"]},
         "motore": motore,
         "collezione": api.opzione("SB_QMD_COLLEZIONE").split(",")[0].strip(),
+        "ragionamento": getattr(api.cliente, "ragionamento", None) or "",
         "cartella": str(api.radice),
         "note": avvio.conta_note(api.radice),
         "file_configurazione": api.configurazione.percorso,
@@ -348,6 +357,29 @@ def imposta_collezione(c: Collezione):
     percorso = _nucleo().config.scrivi({"collezione": nome}, percorso=_file_configurazione())
     _NUCLEO_API = None
     return {"ok": True, "file": str(percorso), "collezione": nome}
+
+
+@router.get("/preferenze")
+def preferenze():
+    """Le preferenze della chat, in fretta (``/impostazioni`` interroga anche Node e QMD, e puo' essere lenta)."""
+    try:
+        api = _api_nucleo()
+        return {"ok": True, "ragionamento": getattr(api.cliente, "ragionamento", None) or ""}
+    except Exception as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
+@router.post("/preferenze/ragionamento")
+def imposta_ragionamento(r: Ragionamento):
+    """L'interruttore della chat: "Veloce" (ragionamento spento, ``none``) o "Ragionata" (stringa vuota: vale
+    l'impostazione di Hermes). La scelta si scrive nel file di configurazione, le altre righe restano, e la
+    prossima chiamata rilegge il nucleo: vale per la scheda, per la pagina grande e per gli strumenti dell'agente."""
+    global _NUCLEO_API
+    ok, esito = _nucleo().config.imposta_ragionamento(r.ragionamento, percorso=_file_configurazione())
+    if not ok:
+        return {"ok": False, "errore": esito}
+    _NUCLEO_API = None
+    return {"ok": True, "ragionamento": (r.ragionamento or "").strip().lower(), "file": str(_file_configurazione())}
 
 
 @router.post("/indicizza")

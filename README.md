@@ -26,7 +26,8 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 - **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. La risposta arriva a
-  pezzi, mentre il modello scrive.
+  pezzi, mentre il modello scrive. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
+  decide se il modello risponde subito o pensa prima di rispondere.
 - **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
   `costellazione_cerca`, `costellazione_chiedi`.
 - **Tutto in locale**: note, indice e modello di embedding restano sul computer.
@@ -64,7 +65,9 @@ ragionamento = "none"  # quanto il modello ragiona prima di rispondere (none, lo
 ```
 
 `ragionamento` è lo sforzo di ragionamento chiesto al modello per la chat; senza quella riga vale
-l'impostazione di Hermes. Con `glm-5.4`, su un secondo brain di 74 note, la risposta parte dopo circa 10 s con
+l'impostazione di Hermes. Si può anche scegliere dalla scheda, con l'interruttore **Veloce / Ragionata** accanto
+alla casella della domanda: scrive (o toglie) questa riga. Con `glm-5.4`, su un secondo brain di 74 note, la
+risposta parte dopo circa 10 s con
 `none` e dopo circa 19 s con `medium`: con `none` conviene verificare, sulle proprie domande, che la risposta
 resti completa.
 
@@ -85,6 +88,7 @@ python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di
 python tests/mappa.py                   # la costellazione: nodi, legami, firma
 python tests/pagina.py                  # la pagina grande: dati, HTML, flusso della chat (senza rete)
 python tests/flusso.py                  # la risposta a pezzi e il ragionamento per chiamata (senza rete)
+python tests/preferenze.py             # l'interruttore Veloce / Ragionata (col Python dell'ambiente di Hermes)
 python tests/impostazioni.py            # l'installazione guidata nella scheda
 python tests/strumenti.py               # gli strumenti dell'agente, chiamati come li chiama Hermes
 ```

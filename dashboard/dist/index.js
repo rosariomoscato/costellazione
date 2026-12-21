@@ -403,6 +403,29 @@
     return null;
   }
 
+  function InterruttoreRisposta(props) {
+    // Due posizioni: "Veloce" (ragionamento spento) e "Ragionata" (l'impostazione di Hermes). Si salva nella configurazione.
+    const veloce = props.valore === "none";
+    const inAttesa = props.valore === null;
+    const base = {
+      padding: "3px 10px", fontSize: "12px", borderRadius: "0", border: "0", lineHeight: "1.5",
+      background: "transparent", color: "inherit", opacity: ".8", cursor: inAttesa ? "wait" : "pointer",
+    };
+    const attivo = Object.assign({}, base, {
+      background: "var(--ui-text, #dfe6ff)", color: "var(--ui-bg, #0d1226)", fontWeight: "600", opacity: "1",
+    });
+    return React.createElement("div", {
+      title: "Veloce: il modello risponde subito, senza ragionare prima. Ragionata: pensa prima di rispondere, con " +
+             "l'impostazione di Hermes. La scelta resta salvata nella configurazione del plugin.",
+      style: {
+        display: "inline-flex", flexShrink: "0", border: "1px solid var(--ui-stroke-secondary, #2a3350)",
+        borderRadius: "7px", overflow: "hidden", opacity: inAttesa ? ".45" : "1",
+      },
+    },
+      React.createElement("button", { type: "button", style: veloce ? attivo : base, onClick: function () { props.onScegli(true); } }, "Veloce"),
+      React.createElement("button", { type: "button", style: veloce ? base : attivo, onClick: function () { props.onScegli(false); } }, "Ragionata"));
+  }
+
   function CostellazionePage() {
     const [stato, setStato] = hooks.useState(null);
     const [errore, setErrore] = hooks.useState(null);
@@ -410,6 +433,7 @@
     const [domanda, setDomanda] = hooks.useState("");
     const [risposta, setRisposta] = hooks.useState(null);
     const [attesa, setAttesa] = hooks.useState(false);
+    const [ragionamento, setRagionamento] = hooks.useState(null);   // "none" = Veloce, "" = Ragionata, null = non ancora letta
     const [query, setQuery] = hooks.useState("");
     const [ricerca, setRicerca] = hooks.useState(null);
     const [cercaInCorso, setCercaInCorso] = hooks.useState(false);
@@ -430,7 +454,20 @@
       api("/stato").then(setStato).catch(function (e) { setErrore(String(e)); });
       // la prima domanda di un processo nuovo paga l'avvio a freddo del modello: lo scalda subito, in background
       api("/pagina/riscalda", { method: "POST" }).catch(function () {});
+      api("/preferenze").then(function (p) { if (p && p.ok) setRagionamento(p.ragionamento || ""); }).catch(function () {});
     }, []);
+
+    function scegliRisposta(veloce) {
+      if (ragionamento === null) return;             // preferenza non ancora letta
+      if (veloce === (ragionamento === "none")) return;   // gia' in quella posizione: non si riscrive il file
+      setRagionamento(null);                         // in attesa della risposta del backend
+      api("/preferenze/ragionamento", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ragionamento: veloce ? "none" : "" }),
+      })
+        .then(function (r) { setRagionamento(r && r.ok ? (r.ragionamento || "") : "?"); })
+        .catch(function () { setRagionamento("?"); });
+    }
 
     function chiedi() {
       const testo = domanda.trim();
@@ -478,7 +515,9 @@
             },
           }, "Rileggi la configurazione")),
         React.createElement("section", { style: riquadro },
-          React.createElement("div", { style: etichetta }, "Chiedi al Second Brain (citazioni, modello di Hermes)"),
+          React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+            React.createElement("div", { style: etichetta }, "Chiedi al Second Brain (citazioni, modello di Hermes)"),
+            React.createElement(InterruttoreRisposta, { valore: ragionamento, onScegli: scegliRisposta })),
           React.createElement("div", { style: { display: "flex", gap: "8px", marginTop: "8px" } },
             React.createElement("input", {
               value: domanda,

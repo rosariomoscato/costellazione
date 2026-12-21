@@ -106,3 +106,26 @@ def scrivi(valori, percorso=None):
     percorso.parent.mkdir(parents=True, exist_ok=True)
     percorso.write_text("\n".join(righe) + "\n", encoding="utf-8")
     return percorso
+
+
+# Quanto il modello ragiona prima di rispondere, come lo chiede Hermes: stringa vuota = la sua impostazione.
+RAGIONAMENTI = ("", "none", "minimal", "low", "medium", "high")
+
+
+def imposta_ragionamento(valore, percorso=None):
+    """Scrive la riga ``ragionamento`` nel file di configurazione (le altre restano), o la toglie con una stringa
+    vuota (vale l'impostazione di Hermes). Ritorna ``(ok, percorso)`` oppure ``(False, messaggio)``."""
+    import re
+
+    valore = (valore or "").strip().lower()
+    if valore not in RAGIONAMENTI:
+        return False, "valore non valido: uno fra " + ", ".join(repr(v) if v else '""' for v in RAGIONAMENTI)
+    percorso = Path(percorso) if percorso else percorso_predefinito()
+    if valore:
+        return True, scrivi({"ragionamento": valore}, percorso=percorso)
+    if percorso.is_file():   # la riga si toglie, il resto del file resta com'e'
+        righe = percorso.read_text(encoding="utf-8").splitlines()
+        nuove = [r for r in righe if not re.match(r"\s*ragionamento\s*=", r)]
+        if len(nuove) != len(righe):
+            percorso.write_text(("\n".join(nuove) + "\n") if nuove else "", encoding="utf-8")
+    return True, percorso

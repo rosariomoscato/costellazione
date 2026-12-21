@@ -8,6 +8,14 @@ risposta a pezzi (lo ha ``ClienteHermes``); senza, la chat arriva in un pezzo so
 """
 from __future__ import annotations
 
+# Secondi senza testo dopo i quali si rinuncia al flusso e si risponde in blocco (la chiamata in blocco ha la
+# catena di riserva di Hermes). Col ragionamento acceso il primo pezzo arriva in 15-25 s: 75 lascia ampio margine.
+ATTESA_PRIMO_PEZZO = 75
+# Secondi massimi per il costruttore di query: di norma risponde in 2. Se la connessione al gateway resta appesa,
+# Hermes aspetta il timeout e riprova: con quello di Hermes (circa 120 s) la prima domanda di Ros e' arrivata a 288 s.
+# Caduto lui, il nucleo cerca con la domanda cosi' com'e' (perde in precisione, non la risposta).
+ATTESA_COSTRUTTORE = 20
+
 
 class ClienteHermes:
     """Il modello configurato in Hermes, senza chiavi nostre: cio' che ``ctx.llm`` usa sotto il cofano.
@@ -38,14 +46,23 @@ class ClienteHermes:
         task = "memory_query_rewrite" if scopo == "costruttore" else None
         extra = {"response_format": {"type": "json_object"}} if json_mode else None
         sforzo = self._sforzo() if scopo == "chat" else None   # il costruttore ha il suo compito ausiliario
+        attesa = ATTESA_COSTRUTTORE if scopo == "costruttore" else 120
         try:
-            r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
-                         timeout=120, route_info=percorso, extra_body=extra, reasoning_config=sforzo)
-        except Exception:
-            if not json_mode:
+            try:
+                r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
+                             timeout=attesa, route_info=percorso, extra_body=extra, reasoning_config=sforzo)
+            except Exception:
+                if not json_mode:
+                    raise
+                r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
+                             timeout=attesa, route_info=percorso)   # modello che non accetta response_format
+        except Exception as e:
+            if scopo != "costruttore":
                 raise
-            r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
-                         timeout=120, route_info=percorso)   # modello che non accetta response_format
+            # Un costruttore guasto non deve fermare la chat: il nucleo lo salta e cerca con la domanda com'e'.
+            from .api import ErroreApi
+
+            raise ErroreApi("costruttore_irraggiungibile", f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:200]) from e
         scelte = getattr(r, "choices", None)
         testo = getattr(getattr(scelte[0], "message", None), "content", "") if scelte else ""
         return testo, self._info(getattr(r, "model", None), percorso, getattr(r, "usage", None))
@@ -55,13 +72,20 @@ class ClienteHermes:
 
         ``call_llm(stream=True)`` restituisce il flusso grezzo del modello, **senza** la catena di riserva di
         Hermes (quella sta nella chiamata in blocco). Se il flusso non si apre, o finisce senza dare testo, si
-        ricade sulla risposta in blocco: si perde l'effetto a pezzi, non la risposta. Se si interrompe dopo aver
-        scritto, l'errore sale a chi ascolta: una risposta a meta' non deve sembrare intera.
+        ricade sulla risposta in blocco: si perde l'effetto a pezzi, non la risposta. Lo stesso se il testo non
+        arriva entro ``ATTESA_PRIMO_PEZZO`` secondi: una connessione ferma non deve tenere la pagina in attesa per
+        minuti. Se il flusso si interrompe dopo aver scritto, l'errore sale a chi ascolta: una risposta a meta'
+        non deve sembrare intera.
         """
+        import queue
+        import threading
+        import time
+
         from agent.auxiliary_client import call_llm
 
         percorso: dict = {}
         stato = {"modello": None, "uso": None}
+        inizio = time.monotonic()
         try:
             flusso = call_llm(task=None, messages=messaggi, temperature=0.3, max_tokens=max_tokens, timeout=120,
                               route_info=percorso, stream=True, stream_options={"include_usage": True},
@@ -69,9 +93,35 @@ class ClienteHermes:
         except Exception:
             yield from self._in_blocco(messaggi, max_tokens)
             return
-        scritto = False
+        coda = queue.Queue()
+
+        def leggi():
+            # Il flusso si legge in un filo: cosi' qui si puo' decidere di non aspettare oltre
+            try:
+                for pezzo in flusso:
+                    coda.put(pezzo)
+            except Exception as e:  # lo riporta a chi aspetta
+                coda.put(e)
+            finally:
+                coda.put(None)
+
+        threading.Thread(target=leggi, daemon=True).start()
+        scritto, guasto, finito = False, None, False
         try:
-            for pezzo in flusso:
+            while True:
+                try:
+                    pezzo = coda.get(timeout=1.0)
+                except queue.Empty:
+                    if not scritto and time.monotonic() - inizio > ATTESA_PRIMO_PEZZO:
+                        guasto = TimeoutError(f"nessun testo dal modello in {ATTESA_PRIMO_PEZZO} s")
+                        break
+                    continue
+                if pezzo is None:
+                    finito = True
+                    break
+                if isinstance(pezzo, Exception):
+                    guasto = pezzo
+                    break
                 scelte = getattr(pezzo, "choices", None)
                 delta = getattr(getattr(scelte[0], "delta", None), "content", None) if scelte else None
                 if delta:
@@ -83,21 +133,29 @@ class ClienteHermes:
                 uso = getattr(pezzo, "usage", None)
                 if uso is not None:
                     stato["uso"] = uso
-        except Exception:
-            if not scritto:
-                yield from self._in_blocco(messaggi, max_tokens)
-                return
-            raise
+        finally:
+            if not finito:
+                # la richiesta resta aperta dal lato del modello: la si chiude (anche se il filo la sta leggendo)
+                for bersaglio in (flusso, getattr(flusso, "response", None)):
+                    chiudi = getattr(bersaglio, "close", None)
+                    if callable(chiudi):
+                        try:
+                            chiudi()
+                        except Exception:
+                            pass
         if not scritto:
             yield from self._in_blocco(messaggi, max_tokens)
             return
-        yield ("fine", self._info(stato["modello"] or percorso.get("model"), percorso, stato["uso"]))
+        if guasto is not None:
+            raise guasto
+        yield ("fine", dict(self._info(stato["modello"] or percorso.get("model"), percorso, stato["uso"]), via="flusso"))
 
     def _in_blocco(self, messaggi, max_tokens):
         """La stessa risposta con la chiamata in blocco (catena di riserva di Hermes), in un pezzo solo."""
         testo, info = self.completa(messaggi, max_tokens)
         yield ("pezzo", testo)
-        yield ("fine", {k: info.get(k) for k in ("modello", "provider", "token_in", "token_out", "costo")})
+        yield ("fine", dict({k: info.get(k) for k in ("modello", "provider", "token_in", "token_out", "costo")},
+                             via="blocco"))
 
     @staticmethod
     def _info(modello, percorso, uso):

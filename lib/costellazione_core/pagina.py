@@ -348,6 +348,23 @@ def cornice(evento, dato):
     return f"event: {evento}\ndata: {json.dumps(dato, ensure_ascii=False)}\n\n"
 
 
+def annota(api, riga):
+    """Una riga nel registro del plugin (``HERMES_HOME/logs/costellazione.log``): i tempi della chat.
+
+    Il registro generale di Hermes non vede le chiamate al modello fatte da qui: alla prima domanda da 288 s di Ros
+    (21/12) non corrispondeva nessuna riga che lo spiegasse. Da allora qui si scrive quanto si e' aspettato."""
+    try:
+        casa = getattr(api, "casa", None)
+        if not casa:
+            return
+        percorso = Path(casa) / "logs" / "costellazione.log"
+        percorso.parent.mkdir(parents=True, exist_ok=True)
+        with open(percorso, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {riga}\n")
+    except Exception:
+        pass
+
+
 def _ritmo(generatore, inizio, passo=1.0):
     """Il flusso del modello con un ``('attesa', secondi trascorsi)`` per ogni secondo senza pezzi.
 
@@ -397,17 +414,29 @@ def eventi_chat(api, domanda, max_token):
         if not prepara["passaggi"]:
             yield cornice("senza_contesto", {"risposta": "La knowledge base non copre questa domanda."})
             yield cornice("fine", {"secondi": round(time.time() - inizio, 2), "modello": None, "costo": None, "credito": None})
+            annota(api, f"pagina · senza contesto · recupero {prepara['tempo_recupero']} s")
             return
         yield cornice("passaggi", {"citazioni": citazioni, "tempo_recupero": prepara["tempo_recupero"]})
         info = {}
+        primo, pezzi, caratteri = None, 0, 0
         for tipo, dato in _ritmo(api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]), max_token), inizio):
             if tipo == "attesa":
                 yield cornice("attesa", {"s": dato})
             elif tipo == "pezzo":
+                if primo is None:
+                    primo = time.time() - inizio
+                pezzi += 1
+                caratteri += len(dato)
                 yield cornice("pezzo", {"t": dato})
             else:
                 info = dato or {}
+        riga = (f"pagina · recupero {prepara['tempo_recupero']} s · primo pezzo "
+                + (f"{primo:.1f} s" if primo is not None else "nessuno")
+                + f" · totale {time.time() - inizio:.1f} s · via {info.get('via')} · modello {info.get('modello')}"
+                + f" · {pezzi} pezzi, {caratteri} caratteri")
+        annota(api, riga)
         yield cornice("fine", {"secondi": round(time.time() - inizio, 2), "modello": info.get("modello"),
                                "costo": None, "credito": None})
     except Exception as e:  # mai un traceback verso il browser
+        annota(api, f"pagina · errore dopo {time.time() - inizio:.1f} s: {type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
         yield cornice("errore", {"errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]})
