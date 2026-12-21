@@ -446,12 +446,17 @@ def eventi_chat(api, domanda, max_token):
         prepara = api.prepara_chat(domanda)
         citazioni = [{"n": p["n"], "titolo": p["titolo"], "sezione": p.get("sezione"), "percorso": p["percorso"], "id": p["id"]}
                      for p in prepara["passaggi"]]
+        modo = getattr(getattr(api, "cliente", None), "ragionamento", None) or "hermes"
+        percorso = "diretta" if prepara.get("costruttore") is None else "riscritta"
+        tempi = (f"query {prepara.get('tempo_query')} s ({percorso}) · QMD {prepara.get('qmd_tempo')} s"
+                 f" · ragionamento richiesto {modo}")
         if not prepara["passaggi"]:
             yield cornice("senza_contesto", {"risposta": "La knowledge base non copre questa domanda."})
             yield cornice("fine", {"secondi": round(time.time() - inizio, 2), "modello": None, "costo": None, "credito": None})
-            annota(api, f"pagina · senza contesto · recupero {prepara['tempo_recupero']} s")
+            annota(api, f"pagina · senza contesto · recupero {prepara['tempo_recupero']} s · {tempi}")
             return
-        yield cornice("passaggi", {"citazioni": citazioni, "tempo_recupero": prepara["tempo_recupero"]})
+        yield cornice("passaggi", {"citazioni": citazioni, "qmd_tempo": prepara.get("qmd_tempo"),
+                                  "tempo_query": prepara.get("tempo_query"), "tempo_recupero": prepara["tempo_recupero"]})
         info = {}
         primo, pezzi, caratteri = None, 0, 0
         for tipo, dato in _ritmo(api.flusso_chat(api.messaggi_chat(domanda, prepara["passaggi"]), max_token), inizio):
@@ -469,9 +474,9 @@ def eventi_chat(api, domanda, max_token):
                 + (f"{primo:.1f} s" if primo is not None else "nessuno")
                 + f" · totale {time.time() - inizio:.1f} s · via {info.get('via')} · modello {info.get('modello')}"
                 + f" · {pezzi} pezzi, {caratteri} caratteri")
-        annota(api, riga)
+        annota(api, riga + " · " + tempi)
         yield cornice("fine", {"secondi": round(time.time() - inizio, 2), "modello": info.get("modello"),
-                               "costo": None, "credito": None})
+                               "provider": info.get("provider"), "costo": None, "credito": None})
     except Exception as e:  # mai un traceback verso il browser
         annota(api, f"pagina · errore dopo {time.time() - inizio:.1f} s: {type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
         yield cornice("errore", {"errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]})

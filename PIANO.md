@@ -39,7 +39,7 @@
 |---|---|---|
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
-| 2. Plugin | **quasi completa**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
+| 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
 | 3. App Desktop | da fare | |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
@@ -72,7 +72,7 @@ Estrarre da `serve_static.py` il pacchetto `costellazione-core`, senza cambiare 
 - backend (`dashboard/plugin_api.py`) che espone le API del nucleo;
 - installazione di QMD e indicizzazione guidata dalla scheda;
 - scheda della dashboard: mappa, ricerca, chat, stato;
-- criterio: su un profilo Hermes pulito, con una cartella di note, il prodotto funziona in dieci minuti senza leggere un manuale.
+- criterio di distribuzione trasferito alla Fase 4, non ancora verificato: su un profilo Hermes pulito, con una cartella di note, il prodotto funziona in dieci minuti senza leggere un manuale.
 
 Fatto nella notte tra il 20 e il 21/12 (lavoro autonomo):
 
@@ -81,10 +81,10 @@ Fatto nella notte tra il 20 e il 21/12 (lavoro autonomo):
 - la **stima dei tempi** nell'indicizzazione (CPU o GPU, documenti da ricalcolare) e l'avviso quando il motore gira su CPU;
 - il **riscaldamento del motore** appena la pagina si apre e il **tempo visibile** mentre il modello scrive.
 
-Da decidere con Ros:
-
-- risposte più brevi di default, oppure un interruttore «breve/completa»;
-- lo studio della risposta a pezzi (streaming) o senza ragionamento preliminare, per accorciare l'attesa della chat.
+Chiusura sviluppo Fase 2 (21/12): Ragionata predefinita e Veloce opzionale, senza cambiare la lunghezza.
+Entrambe le viste leggono gli eventi progressivi; una risposta già completa viene usata una volta sola.
+La riscrittura ha un budget unico di 20 s, separato da QMD. Prima della distribuzione restano il collaudo
+su installazione pulita e la verifica delle prestazioni a freddo su hardware di riferimento.
 
 ### Fase 3: l'app Desktop (2-3 giorni)
 

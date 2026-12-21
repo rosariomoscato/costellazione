@@ -59,8 +59,12 @@ with tempfile.TemporaryDirectory() as cartella:
     r = plugin_api.imposta_ragionamento(plugin_api.Ragionamento(ragionamento=""))
     p = plugin_api.preferenze()
     api = plugin_api._api_nucleo()
-    controllo("Ragionata: la riga si toglie, vale di nuovo Hermes e non si chiede nulla al modello",
-              r.get("ok") and p.get("ragionamento") == "" and api.cliente._sforzo() is None
+    from unittest.mock import patch
+    from types import SimpleNamespace
+    with patch.dict(sys.modules, {"hermes_cli.config": SimpleNamespace(load_config=lambda: {"agent": {"reasoning_effort": "high"}})}):
+        ereditato = api.cliente._sforzo()
+    controllo("Ragionata: la riga si toglie e il livello corrente di Hermes viene inoltrato",
+              r.get("ok") and p.get("ragionamento") == "" and ereditato == {"effort": "high"}
               and file_cfg.read_text(encoding="utf-8") == "", f"| {r} {p}")
 
     file_cfg.write_text("passaggi = 4\n", encoding="utf-8")

@@ -268,11 +268,47 @@ with tempfile.TemporaryDirectory() as cartella:
         costruito = f"altro: {type(e).__name__}"
     controllo("costruttore guasto: errore che il nucleo sa gestire (lo salta), non un errore qualsiasi",
               costruito == "costruttore_irraggiungibile", f"| {costruito}")
-    controllo("costruttore: tempo massimo corto (20 s) in tutti i tentativi (due modelli, con e senza formato JSON)",
-              len(viste) == 4 and all(c.get("timeout") == 20 for c in viste), f"| {[c.get('timeout') for c in viste]}")
+    controllo("Hermes seleziona il modello: un guasto di trasporto non ripete la stessa richiesta",
+              len(viste) == 1 and viste[0].get("timeout") == 20, f"| {[c.get('timeout') for c in viste]}")
     viste.clear()
     api.cliente.completa(MESSAGGI, 300, scopo="chat")
     controllo("la chat tiene il suo tempo (120 s)", viste[0].get("timeout") == 120, f"| {viste[0].get('timeout')}")
+
+    # Alcuni adattatori assemblano la risposta prima di restituirla, anche con stream=True.
+    viste.clear()
+    def completo(**kw):
+        viste.append(kw)
+        return Oggetto(model="test", choices=[Oggetto(message=Oggetto(content="gia pronta"))], usage=USO)
+    installa_call_llm(completo)
+    eventi = list(api.cliente.flusso(MESSAGGI, 300))
+    controllo("risposta completa su richiesta stream: niente seconda generazione",
+              len(viste) == 1 and eventi[0] == ("pezzo", "gia pronta") and eventi[-1][1]["via"] == "completa",
+              f"| chiamate {len(viste)}")
+
+    from unittest.mock import patch
+    with patch.dict(sys.modules, {"hermes_cli.config": Oggetto(load_config=lambda: {"agent": {"reasoning_effort": "medium"}})}):
+        viste.clear()
+        list(ClienteHermes().flusso(MESSAGGI, 300))
+        controllo("Ragionata inoltra il livello di Hermes anche quando il trasporto non lo eredita",
+                  viste[0].get("reasoning_config") == {"effort": "medium"})
+        controllo("Veloce prevale su Hermes", ClienteHermes("none")._sforzo() == {"effort": "none"})
+
+    import threading, time
+    stop = threading.Event()
+    viste.clear()
+    def lento(**kw):
+        viste.append(kw)
+        stop.wait(1)
+        raise TimeoutError()
+    installa_call_llm(lento)
+    with patch.object(modulo_clienti, "ATTESA_COSTRUTTORE", 0.06), patch.object(api, "qmd", return_value=([], 0)) as qmd:
+        inizio = time.monotonic()
+        risultato = api.prepara_chat("cos'è alfa?")
+        durata = time.monotonic() - inizio
+        stop.set()
+        controllo("riserva diretta entro un unico budget anche con SDK bloccato",
+                  durata < .45 and qmd.call_args.args[0]["vec"] == "cos'è alfa?" and risultato["costruttore"] is None,
+                  f"| {durata:.2f} s")
 
 # ----- l'evento della pagina grande: i pezzi passano appena arrivano, con l'attesa in mezzo -----
 # (in tests/pagina.py; qui basta il nucleo)
