@@ -256,7 +256,14 @@ def dati(api, radice, massimo=800):
     }
 
 
-ADATTATORE = """<script>
+ADATTATORE = """<style>
+/* Nel plugin Chiedi e Risposta condividono la prima riga. */
+#pannello .bottoni { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+#pannello .bottoni .b, #pannello .bottoni #b-chiedi {
+  grid-column: auto; min-width: 0; min-height: 36px; padding: 6px 4px;
+  font-size: 12px; letter-spacing: normal; line-height: 1.25; overflow-wrap: anywhere;
+}
+</style><script>
 /* Costellazione, plugin di Hermes: dentro la scheda le quattro chiamate della pagina vanno al backend del plugin,
    firmate con la sessione della dashboard. Aperta fuori dalla dashboard, questo script non fa nulla. */
 (function () {

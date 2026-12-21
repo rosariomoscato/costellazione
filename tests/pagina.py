@@ -135,6 +135,10 @@ with tempfile.TemporaryDirectory() as cartella:
               and pagina.count("clearInterval(attesa)") == modello.count("clearInterval(attesa)") + 1
               and pagina.index("event: passaggi') === 0") < pagina.index("clearInterval(attesa); gestisciEvento(b);"))
 
+    controllo("barra: due colonne uguali, nessun pulsante a tutta larghezza",
+              "#pannello .bottoni #b-chiedi" in pagina and "grid-column: auto" in pagina
+              and "repeat(2, minmax(0, 1fr))" in pagina and "grid-auto-rows: 1fr" in pagina)
+
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()
     vero_http = modulo_api._http
