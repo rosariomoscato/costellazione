@@ -39,7 +39,7 @@
 |---|---|---|
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
-| 2. Plugin | **quasi completa**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; restano la scelta del ragionamento predefinito e il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
+| 2. Plugin | **quasi completa**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
 | 3. App Desktop | da fare | |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |

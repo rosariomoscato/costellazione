@@ -27,7 +27,8 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. La risposta arriva a
   pezzi, mentre il modello scrive. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
-  regola il ragionamento richiesto al modello. A tutto schermo, usa **Risposta** accanto a **Chiedi**.
+  regola il ragionamento richiesto al modello. **Ragionata** è la modalità predefinita e usa le impostazioni di Hermes.
+  A tutto schermo, usa **Risposta** sotto **Chiedi**. Se scegli **Veloce**, la scelta resta salvata.
 - **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
   `costellazione_cerca`, `costellazione_chiedi`.
 - **Tutto in locale**: note, indice e modello di embedding restano sul computer.
@@ -61,7 +62,7 @@ qmd_url = "http://localhost:8181/query"    # il motore di ricerca
 collezione = "wiki"       # nome della collezione in QMD che contiene le note
 passaggi = 6          # quanti brani la chat legge
 max_token = 900       # lunghezza massima della risposta
-ragionamento = "none"  # quanto il modello ragiona prima di rispondere (none, low, medium…)
+# ragionamento = "none"  # facoltativo: togli il commento per scegliere Veloce
 ```
 
 `ragionamento` è lo sforzo di ragionamento chiesto al modello per la chat; senza quella riga vale
