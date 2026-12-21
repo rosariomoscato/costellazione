@@ -112,7 +112,7 @@ def crea_api(con_modello_hermes=True, percorsoConfigurazione=None, casa=None):
     if con_modello_hermes:
         from .clienti import ClienteHermes
 
-        api.cliente = ClienteHermes()
+        api.cliente = ClienteHermes(ragionamento=cfg.valori.get("SB_RAGIONAMENTO") or os.environ.get("SB_RAGIONAMENTO"))
     return api
 
 

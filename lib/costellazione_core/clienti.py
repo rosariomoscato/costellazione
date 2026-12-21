@@ -1,8 +1,10 @@
 """Clienti del modello per il nucleo di Costellazione.
 
-Un cliente ha un solo metodo: ``completa(messaggi, max_tokens, json_mode=False) -> (testo, info)``.
+Un cliente ha un metodo obbligatorio: ``completa(messaggi, max_tokens, json_mode=False) -> (testo, info)``.
 Il nucleo lo usa per il costruttore di query (``json_mode=True``) e per la chat. ``info`` e' un
 dizionario con, quando ci sono: ``modello``, ``provider``, ``token_in``, ``token_out``, ``costo``.
+Facoltativo: ``flusso(messaggi, max_tokens)``, un generatore ``('pezzo', testo)``… ``('fine', info)`` per la
+risposta a pezzi (lo ha ``ClienteHermes``); senza, la chat arriva in un pezzo solo.
 """
 from __future__ import annotations
 
@@ -13,7 +15,17 @@ class ClienteHermes:
     Importa ``agent.auxiliary_client`` solo al momento della chiamata: fuori da Hermes questo modulo
     si importa lo stesso. Con l'isolamento ``host`` il backend del plugin gira in un processo separato
     senza ``ctx``: questa e' la strada per usare comunque il modello dell'utente.
+
+    ``ragionamento`` (facoltativo) e' lo sforzo di ragionamento chiesto per la chat: ``none``, ``low``,
+    ``medium``… Il modello principale di Hermes puo' pensare a lungo prima della prima parola (con ``glm-5.4``
+    a ``medium``: quindici secondi); con ``none`` risponde subito, ma va misurato che cosa si perde.
     """
+
+    def __init__(self, ragionamento=None):
+        self.ragionamento = (ragionamento or "").strip() or None
+
+    def _sforzo(self):
+        return {"effort": self.ragionamento} if self.ragionamento else None
 
     def completa(self, messaggi, max_tokens, json_mode=False, scopo="chat"):
         """``scopo`` distingue le due chiamate del nucleo: ``"costruttore"`` (scrivere le sotto-query in
@@ -25,9 +37,10 @@ class ClienteHermes:
         percorso: dict = {}
         task = "memory_query_rewrite" if scopo == "costruttore" else None
         extra = {"response_format": {"type": "json_object"}} if json_mode else None
+        sforzo = self._sforzo() if scopo == "chat" else None   # il costruttore ha il suo compito ausiliario
         try:
             r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
-                         timeout=120, route_info=percorso, extra_body=extra)
+                         timeout=120, route_info=percorso, extra_body=extra, reasoning_config=sforzo)
         except Exception:
             if not json_mode:
                 raise
@@ -35,9 +48,61 @@ class ClienteHermes:
                          timeout=120, route_info=percorso)   # modello che non accetta response_format
         scelte = getattr(r, "choices", None)
         testo = getattr(getattr(scelte[0], "message", None), "content", "") if scelte else ""
-        uso = getattr(r, "usage", None)
-        return testo, {
-            "modello": getattr(r, "model", None) or percorso.get("model"),
+        return testo, self._info(getattr(r, "model", None), percorso, getattr(r, "usage", None))
+
+    def flusso(self, messaggi, max_tokens):
+        """La risposta a pezzi con il modello principale: ``('pezzo', testo)`` man mano, ``('fine', info)``.
+
+        ``call_llm(stream=True)`` restituisce il flusso grezzo del modello, **senza** la catena di riserva di
+        Hermes (quella sta nella chiamata in blocco). Se il flusso non si apre, o finisce senza dare testo, si
+        ricade sulla risposta in blocco: si perde l'effetto a pezzi, non la risposta. Se si interrompe dopo aver
+        scritto, l'errore sale a chi ascolta: una risposta a meta' non deve sembrare intera.
+        """
+        from agent.auxiliary_client import call_llm
+
+        percorso: dict = {}
+        stato = {"modello": None, "uso": None}
+        try:
+            flusso = call_llm(task=None, messages=messaggi, temperature=0.3, max_tokens=max_tokens, timeout=120,
+                              route_info=percorso, stream=True, stream_options={"include_usage": True},
+                              reasoning_config=self._sforzo())
+        except Exception:
+            yield from self._in_blocco(messaggi, max_tokens)
+            return
+        scritto = False
+        try:
+            for pezzo in flusso:
+                scelte = getattr(pezzo, "choices", None)
+                delta = getattr(getattr(scelte[0], "delta", None), "content", None) if scelte else None
+                if delta:
+                    scritto = True
+                    yield ("pezzo", delta)
+                modello = getattr(pezzo, "model", None)
+                if modello and not stato["modello"]:   # il primo che arriva (l'ultimo pezzo, quello dei token, puo' variare)
+                    stato["modello"] = modello
+                uso = getattr(pezzo, "usage", None)
+                if uso is not None:
+                    stato["uso"] = uso
+        except Exception:
+            if not scritto:
+                yield from self._in_blocco(messaggi, max_tokens)
+                return
+            raise
+        if not scritto:
+            yield from self._in_blocco(messaggi, max_tokens)
+            return
+        yield ("fine", self._info(stato["modello"] or percorso.get("model"), percorso, stato["uso"]))
+
+    def _in_blocco(self, messaggi, max_tokens):
+        """La stessa risposta con la chiamata in blocco (catena di riserva di Hermes), in un pezzo solo."""
+        testo, info = self.completa(messaggi, max_tokens)
+        yield ("pezzo", testo)
+        yield ("fine", {k: info.get(k) for k in ("modello", "provider", "token_in", "token_out", "costo")})
+
+    @staticmethod
+    def _info(modello, percorso, uso):
+        return {
+            "modello": modello or percorso.get("model"),
             "provider": percorso.get("provider"),
             "token_in": getattr(uso, "prompt_tokens", None),
             "token_out": getattr(uso, "completion_tokens", None),

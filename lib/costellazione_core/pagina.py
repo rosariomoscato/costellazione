@@ -311,6 +311,11 @@ SOSTITUZIONI = [
     ("a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');", "a.href = window.__COST_FILE(x.percorso);"),
     ("window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')",
      "window.open(window.__COST_FILE(c.percorso), '_blank', 'noopener')"),
+    # il timer "cerco i passaggi… N s" della pagina si ferma solo a flusso concluso: col modello di Hermes, che
+    # indugia prima del primo pezzo, la riga oscillava fra quello e "scrivo la risposta…". Si ferma ai passaggi.
+    ("parti.forEach(gestisciEvento);",
+     "parti.forEach(function (b) { if (b.indexOf('event: passaggi') === 0 || b.indexOf('event: attesa') === 0) "
+     "clearInterval(attesa); gestisciEvento(b); });"),
     ("} else if (ev === 'errore') {",   # mentre il modello scrive: il tempo trascorso invece di una riga ferma
      "} else if (ev === 'attesa') { chatNota.textContent = 'scrivo la risposta… ' + j.s + ' s'; } else if (ev === 'errore') {"),
     ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
