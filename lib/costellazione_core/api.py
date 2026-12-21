@@ -618,8 +618,11 @@ class Api:
             # Clienti senza flusso (il cliente finto delle prove): la risposta arriva in un pezzo.
             testo, info = self.cliente.completa(messaggi, max_token)
             yield ("pezzo", testo)
-            yield ("fine", {"modello": info.get("modello"), "costo": info.get("costo"),
-                            "token_in": info.get("token_in"), "token_out": info.get("token_out")})
+            fine = {"modello": info.get("modello"), "costo": info.get("costo"),
+                    "token_in": info.get("token_in"), "token_out": info.get("token_out")}
+            if info.get("via"):          # per il registro: da dove e' arrivata la risposta
+                fine["via"] = info["via"]
+            yield ("fine", fine)
             return
         url = self.opzione("SB_CHIEDI_BASE_URL").rstrip("/") + "/chat/completions"
         modelli = [x.strip() for x in self.opzione("SB_CHIEDI_MODEL").split(",") if x.strip()]

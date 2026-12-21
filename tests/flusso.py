@@ -6,6 +6,7 @@ Uso: python tests/flusso.py
 import os
 import sys
 import tempfile
+import time
 import types
 from pathlib import Path
 
@@ -95,7 +96,7 @@ with tempfile.TemporaryDirectory() as cartella:
     flusso = list(api.flusso_chat(MESSAGGI, 300))
     controllo("flusso di Hermes: pezzi nell'ordine e fine con modello e token",
               [t for t, _ in flusso] == ["pezzo", "pezzo", "fine"]
-              and flusso[2][1] == {"modello": "glm-5.4", "provider": None, "token_in": 120, "token_out": 45, "costo": None},
+              and flusso[2][1] == {"modello": "glm-5.4", "provider": None, "token_in": 120, "token_out": 45, "costo": None, "via": "flusso"},
               f"| {flusso}")
     controllo("flusso di Hermes: la chiamata e' in streaming, sul modello principale",
               chiamate[0].get("stream") is True and chiamate[0].get("task") is None
@@ -114,7 +115,7 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("il flusso non si apre: risposta in blocco dalla catena di riserva di Hermes",
               flusso == [("pezzo", "Risposta in blocco."),
                          ("fine", {"modello": "glm-di-riserva", "provider": None, "token_in": 120,
-                                   "token_out": 45, "costo": None})], f"| {flusso}")
+                                   "token_out": 45, "costo": None, "via": "blocco"})], f"| {flusso}")
 
     # 3) il flusso finisce senza testo (tutto nel ragionamento): risposta in blocco
     installa_call_llm(lambda **kw: iter([pezzo(None, uso=USO)]) if kw.get("stream")
@@ -124,7 +125,7 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("il flusso finisce senza testo: risposta in blocco",
               flusso == [("pezzo", "Testo vero."),
                          ("fine", {"modello": "glm-blocco", "provider": None, "token_in": 120,
-                                   "token_out": 45, "costo": None})], f"| {flusso}")
+                                   "token_out": 45, "costo": None, "via": "blocco"})], f"| {flusso}")
 
     # 4) il flusso si interrompe dopo aver scritto: l'errore sale (una risposta a meta' non sembra intera)
     def flusso_interrotto():
@@ -184,6 +185,94 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("file di configurazione: ``ragionamento = \"low\"`` arriva al cliente del modello",
               api2.cliente.ragionamento == "low" and api2.configurazione.valori.get("SB_RAGIONAMENTO") == "low",
               f"| {api2.cliente.ragionamento!r} {api2.configurazione.avvisi}")
+
+    # 8) il registro sa da dove arriva la risposta: "via flusso" quando il flusso funziona
+    installa_call_llm(lambda **kw: iter([pezzo("Testo ", modello="glm-5.4"), pezzo("vero.", modello="glm-5.4", uso=USO)]) if kw.get("stream")
+                      else Oggetto(model="glm-5.4", choices=[Oggetto(message=Oggetto(content="x"))], usage=USO))
+    api.cliente = ClienteHermes()
+    flusso = list(api.flusso_chat(MESSAGGI, 300))
+    controllo("il registro sa da dove arriva la risposta: via flusso", flusso[-1][0] == "fine" and flusso[-1][1].get("via") == "flusso",
+              f"| {flusso[-1]}")
+
+    # 9) il flusso che non dà testo entro ATTESA_PRIMO_PEZZO: si rinuncia, lo si chiude e si risponde in blocco
+    from costellazione_core import clienti as modulo_clienti
+
+    class FlussoMuto:
+        """Un flusso che non manda nulla: la connessione e' ferma."""
+
+        def __init__(self):
+            self.chiuso = False
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            time.sleep(5)
+            raise StopIteration
+
+        def close(self):
+            self.chiuso = True
+
+    muto = FlussoMuto()
+    installa_call_llm(lambda **kw: muto if kw.get("stream")
+                      else Oggetto(model="glm-blocco", choices=[Oggetto(message=Oggetto(content="Arrivata in blocco."))], usage=USO))
+    salva_attesa = modulo_clienti.ATTESA_PRIMO_PEZZO
+    modulo_clienti.ATTESA_PRIMO_PEZZO = 1.0
+    api.cliente = ClienteHermes()
+    t0 = time.time()
+    flusso = list(api.flusso_chat(MESSAGGI, 300))
+    durata = time.time() - t0
+    modulo_clienti.ATTESA_PRIMO_PEZZO = salva_attesa
+    controllo("il flusso resta muto: dopo l'attesa massima risponde in blocco, chiude il flusso e lo dice al registro",
+              flusso[0] == ("pezzo", "Arrivata in blocco.") and flusso[1][1].get("via") == "blocco"
+              and 1.0 <= durata < 4.5 and muto.chiuso, f"| {durata:.1f} s, chiuso={muto.chiuso}")
+    controllo("l'attesa massima predefinita lascia il tempo di pensare al modello (75 s)", salva_attesa == 75)
+
+    # 10) l'interruttore Veloce / Ragionata: la funzione di configurazione
+    from costellazione_core import config as modulo_config
+
+    file_cfg = radice / "preferenze.toml"
+    ok, esito = modulo_config.imposta_ragionamento(" NONE ", percorso=file_cfg)
+    controllo("Veloce: la riga si scrive nel file (in minuscolo)", ok and file_cfg.read_text(encoding="utf-8") == 'ragionamento = "none"\n',
+              f"| {ok} {esito}")
+    file_cfg.write_text("passaggi = 4\n", encoding="utf-8")
+    modulo_config.imposta_ragionamento("none", percorso=file_cfg)
+    modulo_config.imposta_ragionamento("", percorso=file_cfg)
+    controllo("Ragionata: la riga si toglie e le altre restano", file_cfg.read_text(encoding="utf-8") == "passaggi = 4\n",
+              f"| {file_cfg.read_text(encoding='utf-8')!r}")
+    ok, esito = modulo_config.imposta_ragionamento("molto", percorso=file_cfg)
+    controllo("un valore fuori scala viene rifiutato, senza toccare il file",
+              ok is False and "non valido" in esito and file_cfg.read_text(encoding="utf-8") == "passaggi = 4\n", f"| {ok} {esito}")
+    (radice / "solo.toml").unlink(missing_ok=True)
+    ok, esito = modulo_config.imposta_ragionamento("", percorso=radice / "solo.toml")
+    controllo("Ragionata senza file: niente da scrivere, il file non nasce", ok and not (radice / "solo.toml").exists())
+
+    # 11) il costruttore di query: tempo massimo corto, e un suo guasto non ferma la ricerca
+    viste.clear()
+
+    def call_llm_11(**kw):
+        viste.append(kw)
+        if kw.get("task") == "memory_query_rewrite":       # il costruttore
+            raise RuntimeError("Request timed out")
+        return Oggetto(model="glm-5.4", choices=[Oggetto(message=Oggetto(content="x"))], usage=USO)
+
+    installa_call_llm(call_llm_11)
+    api.cliente = ClienteHermes()
+    from costellazione_core.api import ErroreApi
+    try:
+        api.costruisci("che cosa dice alfa?")
+        costruito = "nessun errore"
+    except ErroreApi as e:
+        costruito = e.codice
+    except Exception as e:
+        costruito = f"altro: {type(e).__name__}"
+    controllo("costruttore guasto: errore che il nucleo sa gestire (lo salta), non un errore qualsiasi",
+              costruito == "costruttore_irraggiungibile", f"| {costruito}")
+    controllo("costruttore: tempo massimo corto (20 s) in tutti i tentativi (due modelli, con e senza formato JSON)",
+              len(viste) == 4 and all(c.get("timeout") == 20 for c in viste), f"| {[c.get('timeout') for c in viste]}")
+    viste.clear()
+    api.cliente.completa(MESSAGGI, 300, scopo="chat")
+    controllo("la chat tiene il suo tempo (120 s)", viste[0].get("timeout") == 120, f"| {viste[0].get('timeout')}")
 
 # ----- l'evento della pagina grande: i pezzi passano appena arrivano, con l'attesa in mezzo -----
 # (in tests/pagina.py; qui basta il nucleo)
