@@ -257,10 +257,11 @@ def dati(api, radice, massimo=800):
 
 
 ADATTATORE = """<style>
-/* Nel plugin Chiedi e Risposta condividono la prima riga. */
-#pannello .bottoni { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+/* Due righe intere per la chat, due coppie per la mappa. */
+#pannello .bottoni { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 36px; }
+#pannello .bottoni #b-chiedi, #pannello .bottoni #b-risposta { grid-column: 1 / -1; }
 #pannello .bottoni .b, #pannello .bottoni #b-chiedi {
-  grid-column: auto; min-width: 0; min-height: 36px; padding: 6px 4px;
+  min-width: 0; min-height: 36px; padding: 6px 4px;
   font-size: 12px; letter-spacing: normal; line-height: 1.25; overflow-wrap: anywhere;
 }
 </style><script>
@@ -310,8 +311,8 @@ ADATTATORE = """<style>
     (function () {
       var b = document.getElementById("b-chiedi"), r = document.createElement("button");
       if (!b) return;
-      var RADICE = BASE.replace(/\/pagina$/, "");   // le rotte dell'interruttore stanno accanto a /pagina, non dentro
-      r.id = "b-risposta"; r.type = "button"; r.className = b.className; r.textContent = "Risposta: …";
+      var RADICE = BASE.replace(/\\/pagina$/, "");   // le rotte dell'interruttore stanno accanto a /pagina, non dentro
+      r.id = "b-risposta"; r.type = "button"; r.className = "b"; r.textContent = "Risposta: …";
       r.title = "Veloce: il modello risponde subito, senza ragionare prima. Ragionata: pensa prima di rispondere, con l'impostazione di Hermes. La scelta resta salvata nella configurazione del plugin.";
       b.parentNode.insertBefore(r, b.nextSibling);
       var scelta = "";

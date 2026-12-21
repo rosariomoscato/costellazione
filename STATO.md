@@ -5,7 +5,7 @@
 
 ## Fase corrente
 
-**Fase 2 quasi completa (dal 20/12/2026). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (pagina grande con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi. Restano: la decisione di Ros sul `ragionamento` predefinito e il criterio del profilo pulito (rimandato alla Fase 4).**
+**Fase 2 quasi completa (dal 20/12/2026). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (pagina grande con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi. Ragionata è la modalità predefinita. Resta il criterio del profilo pulito (rimandato alla Fase 4).**
 
 ### Fase 2: fatto e da fare
 
@@ -13,7 +13,7 @@
 - [x] Ragionata, `gpt-6.3-astra`: 14,53 s e 14,39 s a schermo. Recupero 3,98 s e 3,66 s; entrambe in blocco. Media 14,46 s contro 15,63 s in Veloce. Due prove per modalità non bastano per stabilire un vantaggio sistematico.
 - [ ] Confrontare qualità e citazioni con Ros; verificare se il modello applica livelli di ragionamento diversi.
 
-- [x] Pagina grande: Chiedi e Risposta sulla stessa riga, sei pulsanti simmetrici. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
+- [x] Pagina grande: Chiedi a tutta larghezza, Risposta sulla riga successiva, poi due coppie simmetriche. Ragionata predefinita (eredita Hermes); Veloce resta selezionabile e persistente. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
 
 - [x] Strumenti per l'agente: `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi` (test 5/5; `doctor`: 3 strumenti registrati)
 - [x] Nucleo generico: funziona su qualsiasi cartella di note (titoli, classificazione, collezione QMD configurabile con `collezione` nel file); identico sulla struttura di Ros (parità 17/17, cartella generica 7/7)
@@ -31,7 +31,6 @@
 - [x] **Interruttore Veloce / Ragionata nella scheda** (21/12, richiesta di Ros): accanto alla casella della domanda; `GET /preferenze` (leggera) e `POST /preferenze/ragionamento`, che scrive o toglie la riga `ragionamento` nel file (le altre restano) e butta l'istanza del nucleo: vale per scheda, pagina grande e strumenti. Provato nel browser (all'apertura Ragionata, dopo il clic Veloce) e dal file vero; le rotte sono provate a parte con una casa temporanea (`tests/preferenze.py` 8/8). Il file vero e' stato riportato assente dopo la prova
 - [x] **La causa delle prime domande da 124-288 s, trovata e corretta** (21/12 pomeriggio). Ros: «prima domanda 288,41 s, seconda 24,75 s». Riprodotto col registro nuovo del plugin: recupero **124,06 s**, poi il modello in 5 s; nel registro di Hermes, allo stesso istante, «memory_query_rewrite: transient transport error… Request timed out… retrying same provider before fallback». Cioe' il **costruttore di query** (`gpt-5-nano` sul gateway gratuito) resta appeso e Hermes aspetta il suo timeout (circa 120 s) e riprova. Correzione in `ClienteHermes.completa`: tempo massimo del costruttore **20 s** (`ATTESA_COSTRUTTORE`) e un suo guasto diventa `ErroreApi("costruttore_irraggiungibile")`, che il nucleo gia' sa saltare (cerca con la domanda com'e'). Dopo: prima domanda a freddo **25,0 s** (recupero 14,8 s). Altra protezione: se il flusso del modello non dà testo entro 75 s si risponde in blocco (`ATTESA_PRIMO_PEZZO`); `via flusso|blocco` per il registro. Test `tests/flusso.py` 21/21
 - [x] **Registro del plugin** `HERMES_HOME/logs/costellazione.log` (`pagina.annota`): per ogni domanda recupero, primo pezzo, totale, via, modello, pezzi e caratteri (scheda e pagina grande). Il registro di Hermes non vede le chiamate al modello del plugin: senza questo la causa sopra non si vedeva
-- [ ] Decisione di Ros: `ragionamento` predefinito del plugin (vuoto = quello di Hermes, oppure `none`): lo prova dall'interruttore della scheda e poi lo dice
 - [ ] Criterio di fine Fase 2: prova su un **profilo Hermes pulito** con una cartella di note nuova: il prodotto funziona in dieci minuti senza manuale. **Tentato il 20/12 e non valido**: la dashboard isolata con `HERMES_HOME` temporaneo carica comunque i plugin dalla casa vera e il processo figlio risolve la casa in quella vera (il "Salva la cartella" ha scritto due volte `costellazione.toml` nella casa vera: rimosso entrambe le volte, casa verificata pulita). Servono un secondo installazione di Hermes o il meccanismo dei profili (`HERMES_HOME/profiles/<nome>`): da studiare in Fase 4, insieme al criterio "installazione ripetuta da zero su un'altra macchina"
 - [x] Rifinitura della mappa nella scheda (zoom, trascinamento, etichette, "Reimposta la vista"), verificata da Ros il 20/12. Resta da rifare la schermata `docs/costellazione.png` della scheda con la versione nuova (oggi 1,2 MB: da alleggerire)
 - [x] **"Indicizza" con la stima del tempo e l'avviso CPU** (fatto nella notte): `avvio.leggi_doctor` legge `qmd doctor` (dispositivo, core matematici, documenti con vettore, documenti da ricalcolare: il numero buono, non gli "hash" di `qmd update`), `stima_indicizzazione` (35 s per blocco su CPU, misurato; GPU da misurare), rotta `/diagnosi` (lenta: `doctor` carica il modello, anche un paio di minuti; conservata dieci minuti), nella scheda la riga "Velocità del calcolo dei vettori" (arancione su CPU) e "Prima di indicizzare: …"; durante il lavoro i minuti trascorsi, alla fine il tempo dei vettori. Test `tests/diagnosi.py` 13/13, impostazioni 13/13; provata nel browser ("CPU (4 core matematici): lenta senza GPU", "nessun vettore da ricalcolare… · 123 documenti"). Da fare: misurare su una macchina con GPU
@@ -103,7 +102,6 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Subito
 
-- [ ] **Decisione di Ros: `ragionamento` predefinito del plugin** (vuoto = impostazione di Hermes, oppure `none`): provarlo su cinque o sei domande sue, poi decidere
 - [ ] Riavvio della dashboard di Ros per caricare il backend nuovo (chat a pezzi, riscaldamento del modello principale)
 - [ ] La scheda ridotta (`/chiedi`) risponde ancora in blocco: portare anche li' la risposta a pezzi
 - [ ] Schermata `docs/costellazione.png` della scheda con la mappa nuova (oggi 1,2 MB: da alleggerire)
