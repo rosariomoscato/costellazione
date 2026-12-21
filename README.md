@@ -21,7 +21,8 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 - **A tutto schermo**: "Apri grande" apre la costellazione su tutta la finestra: ricerca, legenda dei gruppi,
   lettura delle note nel pannello a lato e chat, con le citazioni che portano alla stella.
 
-![La costellazione a tutto schermo: ricerca, legenda dei gruppi e lettura di una nota](docs/costellazione-grande.png)
+![La costellazione a tutto schermo: tutte le note e i loro legami, con la ricerca e la legenda dei gruppi](docs/costellazione-grande.png)
+
 - **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove.
