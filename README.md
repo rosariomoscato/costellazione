@@ -6,9 +6,10 @@ Costellazione indicizza una cartella di note Markdown con ricerca semantica loca
 costellazione (una mappa in cui ogni nota è una stella e i legami sono linee) e risponde alle domande
 con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
-> **Stato: in sviluppo, Fase 2 (dal 19 dicembre 2026).** Installabile da GitHub, collaudata dall'autore sulla
+> **Stato: in sviluppo, Fase 3 (dal 21 dicembre 2026).** Installabile da GitHub, collaudata dall'autore sulla
 > propria installazione: costellazione, ricerca, chat con citazioni e strumenti per l'agente funzionano.
-> Arrivano con le prossime fasi l'installazione guidata del motore di ricerca e la pagina nell'app Desktop.
+> Nell'app Desktop c'è la pagina dello stato del Second Brain (primo incremento, provato il 21 dicembre 2026);
+> mappa, ricerca e chat sul Desktop arrivano con i prossimi incrementi.
 > Il registro aggiornato è in [`STATO.md`](STATO.md).
 
 ![La costellazione: le note come stelle, i legami come linee](docs/costellazione.png)
@@ -49,6 +50,11 @@ hermes plugins install rosariomoscato/costellazione
 ```
 
 Poi nella dashboard di Hermes: la scheda **Costellazione**, nella barra laterale sotto "Plugins".
+
+Nell'app Desktop (provata con 1.0.8): **Agents → Hermes → Plugins**, con il backend `costellazione` acceso
+portare On anche l'interruttore separato **Costellazione** in fondo alla pagina. Compare la voce
+**Costellazione** nella barra laterale: apre la pagina dello stato del Second Brain (cartella, configurazione,
+motore), che si aggiorna con **Refresh**.
 
 ## Configurazione
 
@@ -91,6 +97,7 @@ python tests/configurazione.py          # il file di configurazione
 python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di note
 python tests/mappa.py                   # la costellazione: nodi, legami, firma
 node tests/scheda.cjs                  # eventi della chat nella scheda, senza rete
+node tests/desktop.mjs                # la metà desktop: palette, pagina dello stato, errori, inglese, pulizia (SDK simulato)
 python tests/pagina.py                  # la pagina grande: dati, HTML, flusso della chat (senza rete)
 python tests/flusso.py                  # la risposta a pezzi e il ragionamento per chiamata (senza rete)
 python tests/preferenze.py             # l'interruttore Veloce / Ragionata (col Python dell'ambiente di Hermes)
@@ -133,4 +140,4 @@ Open core: il nucleo è libero, con licenza [Apache 2.0](LICENSE). I pacchetti v
 
 *Your Second Brain for documents and notes, as a Hermes Agent plugin. Local semantic search over a folder
 of Markdown notes, a constellation map of how notes connect, a chat that answers only from your notes with
-citations, and tools the agent can call. Work in progress, phase 2 since 19 December 2026. Open core, Apache 2.0.*
+citations, and tools the agent can call. Work in progress, phase 3 since 21 December 2026. Open core, Apache 2.0.*

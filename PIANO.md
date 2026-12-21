@@ -40,7 +40,7 @@
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
 | 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
-| 3. App Desktop | da fare | |
+| 3. App Desktop | **in corso**: primo incremento **verificato sull'app reale il 21/12** (Desktop 1.0.8+39, inglese: voce nella barra e pagina dello stato da `/stato`, Refresh; palette e italiano solo nei test); restano mappa, ricerca, chat, spia nella barra, selettore della cartella | 21/12/2026 - |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
 
@@ -92,6 +92,8 @@ su installazione pulita e la verifica delle prestazioni a freddo su hardware di 
 - comando dalla palette, spia di stato nella barra, selettore della cartella;
 - inglese e italiano;
 - criterio: stesso giro di prova dell'app Desktop.
+
+Primo incremento (21/12): `desktop/plugin.js` con comando in palette, voce nella barra e pagina dello stato reale da `/stato` via `ctx.rest`, testi IT/EN; test `tests/desktop.mjs` su SDK simulato, `doctor` e `validate` superati. **Verificato sull'app reale il 21/12** (Desktop 1.0.8+39, inglese): in Agents → Hermes → Plugins il backend è acceso e un interruttore separato **Costellazione** porta la metà desktop On; compare la voce nella barra laterale, la pagina mostra cartella e configurazione dal file con zero avvisi, **Refresh** cambia l'orario. Palette e italiano restano verificati solo nei test. Da fare su Desktop: mappa, ricerca, chat, spia di stato nella barra, selettore della cartella.
 
 ### Fase 4: pubblicazione (2-3 giorni)
 
