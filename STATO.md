@@ -1,11 +1,11 @@
 # Costellazione: registro dello stato
 
 > Cosa è stato fatto, cosa resta. Si aggiorna a fine di ogni sessione di lavoro.
-> Piano di riferimento: `PIANO.md`. Ultimo aggiornamento: 19 dicembre 2026.
+> Piano di riferimento: `PIANO.md`. Ultimo aggiornamento: 21 dicembre 2026.
 
 ## Fase corrente
 
-**Fase 2 in corso (dal 20/12/2026, 08:30). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda. Resta: installazione di QMD guidata, scheda visibile (verificato che c'è: in fondo alla barra), scelta della cartella dall'interfaccia.**
+**Fase 2 quasi completa (dal 20/12/2026). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (pagina grande con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi. Restano: la decisione di Ros sul `ragionamento` predefinito e il criterio del profilo pulito (rimandato alla Fase 4).**
 
 ### Fase 2: fatto e da fare
 
@@ -24,9 +24,8 @@
 - [x] **Ragionamento per chiamata** (21/12): impostazione `ragionamento` nel file (`SB_RAGIONAMENTO`), passata come `reasoning_config={"effort": …}` solo alla chat. Misura con `glm-5.4`, stessa domanda (Intenzionalita per Agazzi), 6 citazioni tutte e due le volte: recupero 3,3-4,0 s; primo testo ~19-20 s con `medium` (impostazione di Hermes) e ~10 s con `none`; totale 22,6 s contro 13,7 s; 974 contro 809 caratteri. Le due risposte sono salvate in `cache/scratch/risposta-medium.txt` e `risposta-none.txt`. **Una domanda sola**: la qualita' va giudicata da Ros su altre domande
 - [ ] Decisione di Ros: `ragionamento` predefinito del plugin (vuoto = quello di Hermes, oppure `none`); in seguito interruttore «breve/completa» o scelta nella scheda
 - [ ] Criterio di fine Fase 2: prova su un **profilo Hermes pulito** con una cartella di note nuova: il prodotto funziona in dieci minuti senza manuale. **Tentato il 20/12 e non valido**: la dashboard isolata con `HERMES_HOME` temporaneo carica comunque i plugin dalla casa vera e il processo figlio risolve la casa in quella vera (il "Salva la cartella" ha scritto due volte `costellazione.toml` nella casa vera: rimosso entrambe le volte, casa verificata pulita). Servono un secondo installazione di Hermes o il meccanismo dei profili (`HERMES_HOME/profiles/<nome>`): da studiare in Fase 4, insieme al criterio "installazione ripetuta da zero su un'altra macchina"
-- [ ] Rifinitura della mappa: **scritta e installata, non ancora verificata nel browser** (commit `23c0f27`, corrigenda `0d11694`: un ReferenceError svuotava la pagina; Ros ha verificato che funziona: zoom, trascinamento, etichette, "Reimposta la vista"). Da fare: rifare la schermata `docs/costellazione.png` con la versione nuova
+- [x] Rifinitura della mappa nella scheda (zoom, trascinamento, etichette, "Reimposta la vista"), verificata da Ros il 20/12. Resta da rifare la schermata `docs/costellazione.png` della scheda con la versione nuova (oggi 1,2 MB: da alleggerire)
 - [x] **"Indicizza" con la stima del tempo e l'avviso CPU** (fatto nella notte): `avvio.leggi_doctor` legge `qmd doctor` (dispositivo, core matematici, documenti con vettore, documenti da ricalcolare: il numero buono, non gli "hash" di `qmd update`), `stima_indicizzazione` (35 s per blocco su CPU, misurato; GPU da misurare), rotta `/diagnosi` (lenta: `doctor` carica il modello, anche un paio di minuti; conservata dieci minuti), nella scheda la riga "Velocità del calcolo dei vettori" (arancione su CPU) e "Prima di indicizzare: …"; durante il lavoro i minuti trascorsi, alla fine il tempo dei vettori. Test `tests/diagnosi.py` 13/13, impostazioni 13/13; provata nel browser ("CPU (4 core matematici): lenta senza GPU", "nessun vettore da ricalcolare… · 123 documenti"). Da fare: misurare su una macchina con GPU
-- [ ] Schermata `docs/costellazione-grande.png` fatta (pagina grande con una nota aperta); da rifare dopo il riavvio del backend, quando la firma in fondo sara' quella del prodotto (ora si vede il motto personale), e con gli effetti accesi
 - [x] **La pagina grande della costellazione** dentro la scheda (sua richiesta del 20/12: «come quella che uso dal browser»): il modello del suo second brain (`dashboard/pagina/costellazione-modello.html`) usato **tal quale**, coi dati generici di `lib/costellazione_core/pagina.py` (id uguali a quelli delle citazioni, gruppi dal primo livello di cartella, senza fonti); rotte `/pagina`, `/pagina/stato`, `/pagina/cerca`, `/pagina/chiedi` (flusso di eventi). "Apri grande" attacca la velatura al `body` (dentro la scheda la barra laterale di Hermes le starebbe sopra) e incorpora la pagina in `srcdoc`; l'adattatore in testa devia le quattro chiamate al backend del plugin. Test `tests/pagina.py` 18/18; provata nel browser: 74 articoli · 163 collegamenti, ricerca semantica, chat `glm-5.4` 25,9 s con 6 citazioni, scheda della nota con link. Commit `54ba8e7`. Per Ros: serve il **riavvio della dashboard** (backend nuovo)
 
 ### Relazione finale del giorno zero
@@ -95,47 +94,30 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Subito
 
-- [x] Ros: dare il via al giorno zero (19/12)
-- [ ] Ros: comprare `costellazione.ai` e `costellazione.legal`
-- [ ] Ros: decidere se incaricare il consulente per il marchio
-
-### Prossima sessione: prove dal vivo del giorno zero
-
-- [ ] attivare il plugin nel profilo di Ros (o in un profilo di prova) e aprire la scheda "Costellazione"
-- [ ] 0.3 dal vivo: `/chiedi` risponde con il modello di Hermes, senza chiavi; misurare il tempo
-- [ ] 0.4 dal vivo: la pagina servita dal backend compare nella scheda (autenticazione della dashboard nelle due modalità)
-- [ ] decidere l'incognita C: QMD con Node 22 installato dall'utente, oppure motore di embedding in puro Python (nessun Node) per il prodotto
-- [ ] 0.6 relazione finale del giorno zero e via alla Fase 1
+- [ ] **Decisione di Ros: `ragionamento` predefinito del plugin** (vuoto = impostazione di Hermes, oppure `none`): provarlo su cinque o sei domande sue, poi decidere
+- [ ] Riavvio della dashboard di Ros per caricare il backend nuovo (chat a pezzi, riscaldamento del modello principale)
+- [ ] La scheda ridotta (`/chiedi`) risponde ancora in blocco: portare anche li' la risposta a pezzi
+- [ ] Schermata `docs/costellazione.png` della scheda con la mappa nuova (oggi 1,2 MB: da alleggerire)
+- [ ] Riordino della skill `costellazione-prodotto` (corpo troppo lungo: dettagli in `references/`)
+- [ ] Ros: comprare `costellazione.ai` e `costellazione.legal` (esito della verifica nei registri marchi: skill `trademark-domain-screening`)
+- [ ] Ros: decidere se incaricare il consulente per il marchio (EUIPO, classi 9 e 42, circa 900 euro)
 
 ### Fasi successive
 
-- [ ] Fase 1: nucleo
-- [ ] Fase 2: plugin
-- [ ] Fase 3: app Desktop
-- [ ] Fase 4: pubblicazione
-- [ ] Fase 5: verticali (dopo il lancio)
+- [ ] Fase 2, chiusura: criterio del **profilo Hermes pulito** («funziona in dieci minuti senza manuale»), con un profilo vero o una seconda installazione
+- [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en)
+- [ ] Fase 4: pubblicazione (README con schermate, validate, release, scheda del catalogo, sito minimo; misurare l'embedding su una macchina con GPU)
+- [ ] Fase 5: verticali a pagamento (Legale, poi Fisco)
 
-## In attesa di Ros
+### Chiuse, per memoria
 
-- **Scheda non visibile nella dashboard** (aggiornato alle 16:15). Sul server è tutto a posto, verificato con sessione vera su dashboard isolata: `/api/dashboard/plugins` consegna il plugin per primo; `/dashboard-plugins/@default/costellazione/dist/index.js` serve lo script (4.219 byte, `application/javascript`); css e pagina `/app` (1.269 byte) serviti. Resta solo lo schermo: ipotesi principale la voce finisce nel **menu di overflow** della barra laterale; prova diretta: nella scheda già firmata, cambiare l'indirizzo in `/costellazione`.
-- **Incognita A: CHIUSA DAL VIVO (16:11 e 16:14)**. `/chiedi` risponde con il modello di Hermes senza chiavi nostre: `via: auxiliary_client`, `modello: glm-5.4`, `provider: zai`, in 19-26 s. Causa del primo fallimento: con `plugins.isolation: host` l'API gira in un processo separato senza `ctx`; il backend ora chiama `agent.auxiliary_client.call_llm` direttamente (commit `ff72c39`, installato e validato).
-- **Incognita B: lato server chiusa.** La pagina servita dal backend arriva (HTTP 200, HTML). Resta da vederla renderizzata nella scheda (iframe) insieme a Ros.
-- Script di prova pronti: `cache\scratch\prova_dashboard.sh` (avvio con winpty), `scambia_e_prova.sh` (scambio del biglietto e chiamate).
-- Esito dei domini.
-- La decisione sull'incognita C (vedi sotto).
+- Giorno zero: incognita A (il modello di Hermes risponde senza chiavi nostre), B (la pagina compare nella scheda) e C (QMD accettato come dipendenza del prodotto) chiuse il 19-20 dicembre 2026.
+- Fase 1 (nucleo) completata il 20/12/2026, con un giorno di anticipo sul piano.
 
 ## Nota tecnica utile
 
 - Il Python con cui girano gateway e dashboard: `installs\55d3096cc2b8663d\environments\48282f5529ef4fb6aa370651d0e4a282\venv\Scripts\python.exe` (ha fastapi, ruamel). Le sonde: `cache\scratch\sonda_schede.py`, `sonda_schede2.py`.
-
-## Incognita C: la decisione da prendere
-
-| Strada | Vantaggi | Costi |
-|---|---|---|
-| **QMD** (come oggi), con Node 22 installato dall'utente | stesso motore provato sul second brain di Ros, ricerca ibrida e reranking già misurati | chiedere a chi installa di mettere Node 22 (su Debian e Ubuntu `apt` ne dà uno più vecchio); un passo in più e una fonte di guasti |
-| **Motore di embedding in puro Python** (per esempio `fastembed`, modelli ONNX scaricati al primo avvio) | nessun Node: installazione in un comando solo; adatto al catalogo | da scrivere: indicizzazione, ricerca ibrida e reranking vanno ricostruiti; qualità da misurare contro QMD |
-
-Proposta: misurare nella prima metà della Fase 1 con le 13 domande già usate, e decidere con i numeri.
+- Gli script di prova della dashboard (avvio con winpty, scambio del biglietto): `cache\scratch\prova_dashboard.sh`, `scambia_e_prova.sh`.
 
 ## Note
 
