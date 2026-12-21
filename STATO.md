@@ -10,7 +10,8 @@
 ### Fase 2: fatto e da fare
 
 - [x] Collaudo di Ros (21/12/2026, vista grande, Veloce, `gpt-6.3-astra`): 15,48 s e 15,77 s a schermo. Registro 17:32:58 e 17:34:12: recupero 4,32 s e 4,18 s, entrambe in blocco. Alle 16:49:18, stesso modello ma modalità non registrata: 168,5 s di cui 142,39 s di recupero. Latenza intermittente ancora da verificare.
-- [ ] Confrontare con Ragionata a parità di modello e domande, incluse qualità e citazioni.
+- [x] Ragionata, `gpt-6.3-astra`: 14,53 s e 14,39 s a schermo. Recupero 3,98 s e 3,66 s; entrambe in blocco. Media 14,46 s contro 15,63 s in Veloce. Due prove per modalità non bastano per stabilire un vantaggio sistematico.
+- [ ] Confrontare qualità e citazioni con Ros; verificare se il modello applica livelli di ragionamento diversi.
 
 - [x] Pagina grande: Chiedi e Risposta sulla stessa riga, sei pulsanti simmetrici. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
 
