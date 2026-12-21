@@ -25,7 +25,8 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 - **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
-  sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove.
+  sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. La risposta arriva a
+  pezzi, mentre il modello scrive.
 - **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
   `costellazione_cerca`, `costellazione_chiedi`.
 - **Tutto in locale**: note, indice e modello di embedding restano sul computer.
@@ -59,7 +60,13 @@ qmd_url = "http://localhost:8181/query"    # il motore di ricerca
 collezione = "wiki"       # nome della collezione in QMD che contiene le note
 passaggi = 6          # quanti brani la chat legge
 max_token = 900       # lunghezza massima della risposta
+ragionamento = "none"  # quanto il modello ragiona prima di rispondere (none, low, medium…)
 ```
+
+`ragionamento` è lo sforzo di ragionamento chiesto al modello per la chat; senza quella riga vale
+l'impostazione di Hermes. Con `glm-5.4`, su un secondo brain di 74 note, la risposta parte dopo circa 10 s con
+`none` e dopo circa 19 s con `medium`: con `none` conviene verificare, sulle proprie domande, che la risposta
+resti completa.
 
 Nessuna chiave in questo file: il plugin usa il modello configurato in Hermes. Dopo averlo modificato,
 il bottone **"Rileggi la configurazione"** nella scheda lo applica senza riavviare.
@@ -77,6 +84,7 @@ python tests/configurazione.py          # il file di configurazione
 python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di note
 python tests/mappa.py                   # la costellazione: nodi, legami, firma
 python tests/pagina.py                  # la pagina grande: dati, HTML, flusso della chat (senza rete)
+python tests/flusso.py                  # la risposta a pezzi e il ragionamento per chiamata (senza rete)
 python tests/impostazioni.py            # l'installazione guidata nella scheda
 python tests/strumenti.py               # gli strumenti dell'agente, chiamati come li chiama Hermes
 ```

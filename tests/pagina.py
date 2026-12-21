@@ -127,6 +127,10 @@ with tempfile.TemporaryDirectory() as cartella:
               "__COST_FILE" in pagina and "__COST_IMMAGINE" in pagina and "allow-forms" not in pagina)
     controllo("html: la pagina scalda il motore appena aperta e sa mostrare il tempo mentre il modello scrive",
               "/riscalda" in pagina and "ev === 'attesa'" in pagina and "scrivo la risposta…" in pagina)
+    controllo("html: il timer \"cerco i passaggi\" della pagina si ferma quando arrivano i passaggi (niente riga che oscilla)",
+              "parti.forEach(gestisciEvento);" not in pagina
+              and pagina.count("clearInterval(attesa)") == modello.count("clearInterval(attesa)") + 1
+              and pagina.index("event: passaggi') === 0") < pagina.index("clearInterval(attesa); gestisciEvento(b);"))
 
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()

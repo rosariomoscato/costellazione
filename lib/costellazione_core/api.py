@@ -41,6 +41,8 @@ PREDEFINITI = {
     "SB_QMD_COLLEZIONE": "wiki",   # nome della collezione in QMD (il second brain di Ros usa "wiki"); separare con virgole
     # Variabili per il processo QMD quando il plugin lancia i comandi (per esempio "QMD_FORCE_CPU=1,LLAMA_LOG_LEVEL=error").
     "SB_QMD_AMBIENTE": "QMD_FORCE_CPU=1" if os.name == "nt" else "",   # su Windows il modello va sempre in CPU
+    # Chat col modello di Hermes: sforzo di ragionamento per chiamata (none, low, medium…); vuoto = quello di Hermes
+    "SB_RAGIONAMENTO": "",
     # Costruttore di query: modello economico, gratis nel piano gratuito di Vercel AI Gateway.
     "SB_RICERCA_BASE_URL": "https://ai-gateway.vercel.sh/v1",
     "SB_RICERCA_MODEL": "openai/gpt-5-nano,amazon/nova-lite",   # nell'ordine: il primo ha 5 richieste al minuto nel piano gratuito
@@ -609,7 +611,11 @@ class Api:
         if not chiave and self.cliente is None:
             raise ErroreApi("chiave_mancante", "la chat ha bisogno della chiave del gateway nel file .env")
         if self.cliente is not None:
-            # Nessun flusso dal cliente del modello: la risposta arriva in un pezzo.
+            flusso = getattr(self.cliente, "flusso", None)
+            if flusso is not None:   # il cliente sa scrivere a pezzi (il modello di Hermes)
+                yield from flusso(messaggi, max_token)
+                return
+            # Clienti senza flusso (il cliente finto delle prove): la risposta arriva in un pezzo.
             testo, info = self.cliente.completa(messaggi, max_token)
             yield ("pezzo", testo)
             yield ("fine", {"modello": info.get("modello"), "costo": info.get("costo"),
