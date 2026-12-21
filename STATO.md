@@ -9,6 +9,9 @@
 
 ### Fase 2: fatto e da fare
 
+- [x] Collaudo di Ros (21/12/2026, vista grande, Veloce, `gpt-6.3-astra`): 15,48 s e 15,77 s a schermo. Registro 17:32:58 e 17:34:12: recupero 4,32 s e 4,18 s, entrambe in blocco. Alle 16:49:18, stesso modello ma modalità non registrata: 168,5 s di cui 142,39 s di recupero. Latenza intermittente ancora da verificare.
+- [ ] Confrontare con Ragionata a parità di modello e domande, incluse qualità e citazioni.
+
 - [x] Pagina grande: Chiedi e Risposta sulla stessa riga, sei pulsanti simmetrici. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
 
 - [x] Strumenti per l'agente: `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi` (test 5/5; `doctor`: 3 strumenti registrati)
