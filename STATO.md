@@ -9,6 +9,8 @@
 
 ### Fase 2: fatto e da fare
 
+- [x] Pagina grande: Chiedi e Risposta sulla stessa riga, sei pulsanti simmetrici. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
+
 - [x] Strumenti per l'agente: `costellazione_stato`, `costellazione_cerca`, `costellazione_chiedi` (test 5/5; `doctor`: 3 strumenti registrati)
 - [x] Nucleo generico: funziona su qualsiasi cartella di note (titoli, classificazione, collezione QMD configurabile con `collezione` nel file); identico sulla struttura di Ros (parità 17/17, cartella generica 7/7)
 - [x] **La costellazione nella scheda**: 114 stelle e 256 legami sul second brain di Ros in 5 s (163 dai link tra le note, 93 dai vicini di QMD); costruzione in background con avanzamento, risultato conservato finché le note non cambiano (`cache/costellazione-mappa.json`), bottone "Ridisegna"; clic su una stella = anteprima della nota + "Cerca questa nota". Vista in un browser vero: si disegna, si clicca, si legge

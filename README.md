@@ -27,7 +27,7 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. La risposta arriva a
   pezzi, mentre il modello scrive. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
-  decide se il modello risponde subito o pensa prima di rispondere.
+  regola il ragionamento richiesto al modello. A tutto schermo, usa **Risposta** accanto a **Chiedi**.
 - **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
   `costellazione_cerca`, `costellazione_chiedi`.
 - **Tutto in locale**: note, indice e modello di embedding restano sul computer.
