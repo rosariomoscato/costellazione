@@ -5,7 +5,14 @@
 
 ## Fase corrente
 
-**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 non avviata. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
+**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 in corso dal 21/12/2026: primo incremento (pagina dello stato nell'app Desktop) verificato sull'app reale; restano mappa, ricerca, chat, spia nella barra, selettore della cartella. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
+
+### Fase 3: primo incremento (21 dicembre)
+
+- [x] `desktop/plugin.js`: metà desktop per Hermes Desktop (SDK `@hermes/plugin-sdk`, ESM non compilato). Comando nella palette e voce nella barra laterale che aprono `/costellazione`; pagina con lo **stato reale** del Second Brain letto da `GET /api/plugins/costellazione/stato` con `ctx.rest` (porta autenticata dell'SDK, nessuna rete diretta); aggiornamento su richiesta, errori in pagina con Riprova, testi IT/EN, pulizia al dispose.
+- [x] `tests/desktop.mjs`: test Node senza dipendenze, SDK simulato (palette, pagina, stato, aggiornamento su richiesta, errori, inglese, pulizia). Superato, insieme a `doctor` e `validate`.
+- [x] **Provato sull'app reale (21/12, Desktop 1.0.8+39, inglese).** In **Agents → Hermes → Plugins** il backend `costellazione` risulta On; in fondo, distinto, l'interruttore **Costellazione** era Off e lo si porta On. Compare la voce nella barra laterale; apre la pagina dello stato: `ctx.rest` su `/stato` restituisce cartella e configurazione dal file, zero avvisi; **Refresh** confermato dal cambio dell'orario. La riga "Host context absent" riguarda `_ctx()` del backend (host isolato), non è un test della chat. Palette e italiano: verificati solo nei test con SDK simulato.
+- [ ] Restano su Desktop: mappa, ricerca, chat, spia di stato nella barra, selettore della cartella.
 
 ### Fase 2: fatto e da fare
 
@@ -101,6 +108,7 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 20/12/2026 | **La pagina grande dentro il plugin** (notte, lavoro autonomo su GLM) | il modello della costellazione del second brain, usato tal quale, con dati generici; "Apri grande" nella scheda; ricerca, lettura delle note e chat provate nel browser (chat `glm-5.4` 25,9 s, 6 citazioni; dalla citazione si apre la nota). Due lezioni: una velatura "a tutto schermo" va attaccata al `body` della dashboard (altrimenti sta sotto la barra laterale), e `index.js` va copiato in `dashboard/dist/`. Nel browser di prova (senza GPU) gli effetti in movimento vanno spenti appena caricata la pagina: il motore di prova cede |
 | 20/12/2026 | **Due difetti trovati da Ros nella pagina grande, corretti e provati col clic vero** (notte) | (1) "Chiedi" nel dialogo non faceva nulla: il sandbox dell'iframe non aveva `allow-forms` e il browser bloccava l'invio del form in silenzio (l'evento simulato dei test lo nascondeva). Ora `allow-forms` + `allow-popups`. (2) I punti `raw` erano 40 note qualunque, scollegate: ora sono le **fonti** come nel second brain (anello, legami a chi le cita, legenda "Fonti in raw", testo delle note, file apribili dal backend). Numeri identici all'originale: 74 articoli · 211 collegamenti · 71 fonti (336 con le fonti attive). Test 26/26. Commit `5ebd4d7` |
 | 20/12/2026 | **`qmd embed` misurato** (avviato da Ros dal bottone "Indicizza la cartella") | QMD diceva "123 unique hashes need vectors", ma il lavoro vero era **3 documenti / 28 chunks**; tempo **16 minuti e 16 secondi** su CPU = **circa 35 secondi per chunk**. Vettori 478 → 506, lucchetto liberato, ricerca vettoriale verificata. Dato per il prodotto: su CPU un corpus professionale (migliaia di pagine) diventa impraticabile, quindi la GPU consigliata nella decisione del 19/12 non è un vezzo. Il messaggio di QMD sugli hash non corrisponde al lavoro effettivo |
+| 21/12/2026 | **Fase 3: primo incremento dell'app Desktop** | `desktop/plugin.js` (palette, barra laterale, pagina dello stato da `/stato` via `ctx.rest`) e `tests/desktop.mjs` con SDK simulato; test Node, `doctor` e `validate` superati. **Provato sull'app reale** (Desktop 1.0.8+39, inglese): backend `costellazione` On e interruttore separato **Costellazione** portato On in Agents → Hermes → Plugins; voce nella barra laterale, pagina dello stato con cartella e configurazione dal file e zero avvisi, **Refresh** confermato dal cambio dell'orario. "Host context absent" riguarda `_ctx()`, non la chat. Palette e italiano: solo nei test. Restano mappa, ricerca, chat, spia nella barra, selettore della cartella |
 
 ## Decisioni prese
 
@@ -119,7 +127,7 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Fasi successive
 
-- [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en)
+- [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en). Primo incremento del 21/12 **verificato sull'app reale** (Desktop 1.0.8+39: barra laterale e pagina dello stato da `/stato`, Refresh; palette e italiano solo nei test). Restano mappa, ricerca, chat, spia nella barra, selettore della cartella
 - [ ] Fase 4: pubblicazione (README con schermate, validate, release, scheda del catalogo, sito minimo; misurare l'embedding su una macchina con GPU)
 - [ ] Fase 5: verticali a pagamento (Legale, poi Fisco)
 
