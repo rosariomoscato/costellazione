@@ -298,6 +298,33 @@ ADATTATORE = """<script>
   // quando si tocca la casella di ricerca dopo una pausa.
   document.addEventListener("DOMContentLoaded", function () {
     fetch("../api/riscalda", { method: "POST", keepalive: true }).catch(function () {});
+    // L'interruttore della chat, come gli altri della barra ("Etichette: si'"): veloce = il modello risponde subito,
+    // ragionata = pensa prima (l'impostazione di Hermes). Si salva nella configurazione del plugin.
+    (function () {
+      var b = document.getElementById("b-chiedi"), r = document.createElement("button");
+      if (!b) return;
+      var RADICE = BASE.replace(/\/pagina$/, "");   // le rotte dell'interruttore stanno accanto a /pagina, non dentro
+      r.id = "b-risposta"; r.type = "button"; r.className = b.className; r.textContent = "Risposta: …";
+      r.title = "Veloce: il modello risponde subito, senza ragionare prima. Ragionata: pensa prima di rispondere, con l'impostazione di Hermes. La scelta resta salvata nella configurazione del plugin.";
+      b.parentNode.insertBefore(r, b.nextSibling);
+      var scelta = "";
+      function scrivi(v) {
+        scelta = v || "";
+        r.textContent = "Risposta: " + (scelta === "none" ? "veloce" : (scelta ? scelta : "ragionata"));
+      }
+      SDK.authedFetch(RADICE + "/preferenze").then(function (x) { return x.json(); })
+        .then(function (p) { if (p && p.ok) scrivi(p.ragionamento); })
+        .catch(function () {});
+      r.addEventListener("click", function () {
+        r.disabled = true;
+        var nuovo = scelta === "none" ? "" : "none";
+        SDK.authedFetch(RADICE + "/preferenze/ragionamento", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ragionamento: nuovo }) })
+          .then(function (x) { return x.json(); })
+          .then(function (e) { if (e && e.ok) scrivi(e.ragionamento); else r.textContent = "Risposta: non salvata"; })
+          .catch(function () { r.textContent = "Risposta: non salvata"; })
+          .finally(function () { r.disabled = false; });
+      });
+    })();
     document.querySelectorAll("#legenda label").forEach(function (l) {
       if (/^Fonti in raw/.test(l.textContent) && /0$/.test(l.textContent.trim())) l.style.display = "none";
     });

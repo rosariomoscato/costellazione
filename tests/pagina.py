@@ -127,6 +127,9 @@ with tempfile.TemporaryDirectory() as cartella:
               "__COST_FILE" in pagina and "__COST_IMMAGINE" in pagina and "allow-forms" not in pagina)
     controllo("html: la pagina scalda il motore appena aperta e sa mostrare il tempo mentre il modello scrive",
               "/riscalda" in pagina and "ev === 'attesa'" in pagina and "scrivo la risposta…" in pagina)
+    controllo("html: la pagina grande ha l'interruttore della chat accanto a \"Chiedi\", nello stile della barra",
+              "b-risposta" in pagina and "/preferenze/ragionamento" in pagina
+              and "r.className = b.className" in pagina and '"Risposta: " + ' in pagina)
     controllo("html: il timer \"cerco i passaggi\" della pagina si ferma quando arrivano i passaggi (niente riga che oscilla)",
               "parti.forEach(gestisciEvento);" not in pagina
               and pagina.count("clearInterval(attesa)") == modello.count("clearInterval(attesa)") + 1
