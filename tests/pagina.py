@@ -162,6 +162,8 @@ with tempfile.TemporaryDirectory() as cartella:
         controllo("chat: ogni citazione corrisponde a una stella dei dati", all(c["id"] in per_id for c in passaggi["citazioni"]))
         testo = "".join(x["t"] for n, x in flusso if n == "pezzo")
         fine = flusso[-1][1]
+        controllo("scheda: provider conservato e tempi separati", fine.get("provider") == "prova"
+                  and "qmd_tempo" in flusso[0][1] and "tempo_query" in flusso[0][1])
         controllo("chat: testo arrivato a pezzi e riga finale con modello e secondi", len(testo) > 10 and fine.get("modello") and fine.get("secondi") >= 0)
         controllo("chat: blocchi nel formato della pagina (event: e data: JSON, separati da una riga vuota)",
                   all(b.startswith("event: ") and "\ndata: {" in b and b.endswith("\n\n") for b in nucleo.pagina.eventi_chat(api, "alfa", 300)))

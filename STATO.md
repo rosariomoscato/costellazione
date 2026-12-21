@@ -5,13 +5,21 @@
 
 ## Fase corrente
 
-**Fase 2 quasi completa (dal 20/12/2026). Fatti: strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (pagina grande con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi. Ragionata è la modalità predefinita. Resta il criterio del profilo pulito (rimandato alla Fase 4).**
+**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 non avviata. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
 
 ### Fase 2: fatto e da fare
 
+**Collaudo finale, 21 dicembre**
+
+- Budget di attesa unico di 20 s per la riscrittura; se scade, domanda originale a QMD. Non è un limite globale della chat. Registro con query, QMD e percorso. Un SDK in ritardo può finire dopo la scadenza.
+- Astra via Codex consegna il testo completo: eliminata la seconda chiamata. Verificati i parametri preparati dall’adattatore locale (Veloce `none` tradotto in `low`, Ragionata `medium` in questa configurazione). Non è una misura del ragionamento interno.
+- Scheda reale: risposta con sei fonti, 50,2 s (query 20,06 s, diretta, QMD 17,82 s). Backend installato, due prove separate: 29,47 s e 8,61 s, una chiamata principale ciascuna. Nessuna garanzia di latenza a freddo o streaming progressivo se il trasporto accumula il testo.
+- Suite Python: 156 controlli superati nel giro finale delle rispettive suite. Chat esterna 5/6 al primo giro, 6/6 alla ripetizione senza modifiche (caso fuori tema Lisbona). Test Node su SSE frammentato, UTF-8, citazioni, interruzione e assenza di contesto superato. `doctor` e `validate` superati; rivedere prima del catalogo gli avvisi su comando di installazione, import interni e buffering del bridge.
+
+
 - [x] Collaudo di Ros (21/12/2026, vista grande, Veloce, `gpt-6.3-astra`): 15,48 s e 15,77 s a schermo. Registro 17:32:58 e 17:34:12: recupero 4,32 s e 4,18 s, entrambe in blocco. Alle 16:49:18, stesso modello ma modalità non registrata: 168,5 s di cui 142,39 s di recupero. Latenza intermittente ancora da verificare.
 - [x] Ragionata, `gpt-6.3-astra`: 14,53 s e 14,39 s a schermo. Recupero 3,98 s e 3,66 s; entrambe in blocco. Media 14,46 s contro 15,63 s in Veloce. Due prove per modalità non bastano per stabilire un vantaggio sistematico.
-- [ ] Confrontare qualità e citazioni con Ros; verificare se il modello applica livelli di ragionamento diversi.
+- [ ] Collaudo qualitativo con Ros su più domande. I tempi non dimostrano equivalenza delle risposte.
 
 - [x] Pagina grande: Chiedi a tutta larghezza, Risposta sulla riga successiva, poi due coppie simmetriche. Ragionata predefinita (eredita Hermes); Veloce resta selezionabile e persistente. Verifica nel browser a 320, 390 e 1440 px, in entrambe le modalità.
 
@@ -29,9 +37,9 @@
 - [x] **Riga che oscillava** (trovato col campionamento fitto): il timer della pagina "cerco i passaggi… N s" (ogni 400 ms) si fermava solo a fine flusso e alternava la riga con "scrivo la risposta…": ora si ferma quando arrivano i passaggi (sostituzione su `parti.forEach(gestisciEvento)`)
 - [x] **Ragionamento per chiamata** (21/12): impostazione `ragionamento` nel file (`SB_RAGIONAMENTO`), passata come `reasoning_config={"effort": …}` solo alla chat. Misura con `glm-5.4`, stessa domanda (Intenzionalita per Agazzi), 6 citazioni tutte e due le volte: recupero 3,3-4,0 s; primo testo ~19-20 s con `medium` (impostazione di Hermes) e ~10 s con `none`; totale 22,6 s contro 13,7 s; 974 contro 809 caratteri. Le due risposte sono salvate in `cache/scratch/risposta-medium.txt` e `risposta-none.txt`. **Una domanda sola**: la qualita' va giudicata da Ros su altre domande
 - [x] **Interruttore Veloce / Ragionata nella scheda** (21/12, richiesta di Ros): accanto alla casella della domanda; `GET /preferenze` (leggera) e `POST /preferenze/ragionamento`, che scrive o toglie la riga `ragionamento` nel file (le altre restano) e butta l'istanza del nucleo: vale per scheda, pagina grande e strumenti. Provato nel browser (all'apertura Ragionata, dopo il clic Veloce) e dal file vero; le rotte sono provate a parte con una casa temporanea (`tests/preferenze.py` 8/8). Il file vero e' stato riportato assente dopo la prova
-- [x] **La causa delle prime domande da 124-288 s, trovata e corretta** (21/12 pomeriggio). Ros: «prima domanda 288,41 s, seconda 24,75 s». Riprodotto col registro nuovo del plugin: recupero **124,06 s**, poi il modello in 5 s; nel registro di Hermes, allo stesso istante, «memory_query_rewrite: transient transport error… Request timed out… retrying same provider before fallback». Cioe' il **costruttore di query** (`gpt-5-nano` sul gateway gratuito) resta appeso e Hermes aspetta il suo timeout (circa 120 s) e riprova. Correzione in `ClienteHermes.completa`: tempo massimo del costruttore **20 s** (`ATTESA_COSTRUTTORE`) e un suo guasto diventa `ErroreApi("costruttore_irraggiungibile")`, che il nucleo gia' sa saltare (cerca con la domanda com'e'). Dopo: prima domanda a freddo **25,0 s** (recupero 14,8 s). Altra protezione: se il flusso del modello non dà testo entro 75 s si risponde in blocco (`ATTESA_PRIMO_PEZZO`); `via flusso|blocco` per il registro. Test `tests/flusso.py` 21/21
+- [x] Prima indagine: misurati 124,06 s nel recupero, senza separazione query/QMD. Non è possibile attribuire con certezza i 288,41 s iniziali a un singolo componente.
 - [x] **Registro del plugin** `HERMES_HOME/logs/costellazione.log` (`pagina.annota`): per ogni domanda recupero, primo pezzo, totale, via, modello, pezzi e caratteri (scheda e pagina grande). Il registro di Hermes non vede le chiamate al modello del plugin: senza questo la causa sopra non si vedeva
-- [ ] Criterio di fine Fase 2: prova su un **profilo Hermes pulito** con una cartella di note nuova: il prodotto funziona in dieci minuti senza manuale. **Tentato il 20/12 e non valido**: la dashboard isolata con `HERMES_HOME` temporaneo carica comunque i plugin dalla casa vera e il processo figlio risolve la casa in quella vera (il "Salva la cartella" ha scritto due volte `costellazione.toml` nella casa vera: rimosso entrambe le volte, casa verificata pulita). Servono un secondo installazione di Hermes o il meccanismo dei profili (`HERMES_HOME/profiles/<nome>`): da studiare in Fase 4, insieme al criterio "installazione ripetuta da zero su un'altra macchina"
+- [ ] Fase 4: prova su un **profilo Hermes pulito** con una cartella di note nuova: il prodotto funziona in dieci minuti senza manuale. **Tentato il 20/12 e non valido**: la dashboard isolata con `HERMES_HOME` temporaneo carica comunque i plugin dalla casa vera e il processo figlio risolve la casa in quella vera (il "Salva la cartella" ha scritto due volte `costellazione.toml` nella casa vera: rimosso entrambe le volte, casa verificata pulita). Servono un secondo installazione di Hermes o il meccanismo dei profili (`HERMES_HOME/profiles/<nome>`): da studiare in Fase 4, insieme al criterio "installazione ripetuta da zero su un'altra macchina"
 - [x] Rifinitura della mappa nella scheda (zoom, trascinamento, etichette, "Reimposta la vista"), verificata da Ros il 20/12. Resta da rifare la schermata `docs/costellazione.png` della scheda con la versione nuova (oggi 1,2 MB: da alleggerire)
 - [x] **"Indicizza" con la stima del tempo e l'avviso CPU** (fatto nella notte): `avvio.leggi_doctor` legge `qmd doctor` (dispositivo, core matematici, documenti con vettore, documenti da ricalcolare: il numero buono, non gli "hash" di `qmd update`), `stima_indicizzazione` (35 s per blocco su CPU, misurato; GPU da misurare), rotta `/diagnosi` (lenta: `doctor` carica il modello, anche un paio di minuti; conservata dieci minuti), nella scheda la riga "Velocità del calcolo dei vettori" (arancione su CPU) e "Prima di indicizzare: …"; durante il lavoro i minuti trascorsi, alla fine il tempo dei vettori. Test `tests/diagnosi.py` 13/13, impostazioni 13/13; provata nel browser ("CPU (4 core matematici): lenta senza GPU", "nessun vettore da ricalcolare… · 123 documenti"). Da fare: misurare su una macchina con GPU
 - [x] **La pagina grande della costellazione** dentro la scheda (sua richiesta del 20/12: «come quella che uso dal browser»): il modello del suo second brain (`dashboard/pagina/costellazione-modello.html`) usato **tal quale**, coi dati generici di `lib/costellazione_core/pagina.py` (id uguali a quelli delle citazioni, gruppi dal primo livello di cartella, senza fonti); rotte `/pagina`, `/pagina/stato`, `/pagina/cerca`, `/pagina/chiedi` (flusso di eventi). "Apri grande" attacca la velatura al `body` (dentro la scheda la barra laterale di Hermes le starebbe sopra) e incorpora la pagina in `srcdoc`; l'adattatore in testa devia le quattro chiamate al backend del plugin. Test `tests/pagina.py` 18/18; provata nel browser: 74 articoli · 163 collegamenti, ricerca semantica, chat `glm-5.4` 25,9 s con 6 citazioni, scheda della nota con link. Commit `54ba8e7`. Per Ros: serve il **riavvio della dashboard** (backend nuovo)
@@ -102,16 +110,15 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Subito
 
-- [ ] Riavvio della dashboard di Ros per caricare il backend nuovo (chat a pezzi, riscaldamento del modello principale)
-- [ ] La scheda ridotta (`/chiedi`) risponde ancora in blocco: portare anche li' la risposta a pezzi
-- [ ] Schermata `docs/costellazione.png` della scheda con la mappa nuova (oggi 1,2 MB: da alleggerire)
-- [ ] Riordino della skill `costellazione-prodotto` (corpo troppo lungo: dettagli in `references/`)
+- [x] Dashboard personale riavviata dopo installazione, porta 9119 HTTP 200.
+- [x] Scheda ridotta e vista grande usano lo stesso endpoint SSE. `/chiedi` JSON resta disponibile per compatibilità.
+- [x] Nuova schermata `docs/costellazione.png`, 146962 byte, mappa completa.
+- [x] Procedura di verifica della chat e dei tempi spostata in un riferimento dedicato.
 - [ ] Ros: comprare `costellazione.ai` e `costellazione.legal` (esito della verifica nei registri marchi: skill `trademark-domain-screening`)
 - [ ] Ros: decidere se incaricare il consulente per il marchio (EUIPO, classi 9 e 42, circa 900 euro)
 
 ### Fasi successive
 
-- [ ] Fase 2, chiusura: criterio del **profilo Hermes pulito** («funziona in dieci minuti senza manuale»), con un profilo vero o una seconda installazione
 - [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en)
 - [ ] Fase 4: pubblicazione (README con schermate, validate, release, scheda del catalogo, sito minimo; misurare l'embedding su una macchina con GPU)
 - [ ] Fase 5: verticali a pagamento (Legale, poi Fisco)

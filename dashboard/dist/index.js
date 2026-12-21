@@ -469,19 +469,52 @@
         .catch(function () { setRagionamento("?"); });
     }
 
-    function chiedi() {
+    async function chiedi() {
       const testo = domanda.trim();
-      if (!testo) return;
+      if (!testo || attesa) return;
       setAttesa(true);
-      setRisposta(null);
-      api("/chiedi", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },   // senza questa il backend riceve testo e non un oggetto
-        body: JSON.stringify({ domanda: testo }),
-      })
-        .then(setRisposta)
-        .catch(function (e) { setRisposta({ ok: false, errore: String(e) }); })
-        .finally(function () { setAttesa(false); });
+      setRisposta({ok: true, risposta: "Cerco i passaggi…"});
+      const dati = {ok: true, risposta: "", fonti: []};
+      let fine = false, lettore;
+      function evento(blocco) {
+        const tipo = /^event: *([^\r\n]+)/m.exec(blocco);
+        const corpo = /^data: *([^\r\n]+)/m.exec(blocco);
+        if (!tipo || !corpo) return;
+        const d = JSON.parse(corpo[1]);
+        switch (tipo[1]) {
+          case "passaggi": dati.fonti = d.citazioni; dati.tempo_recupero = d.tempo_recupero; break;
+          case "attesa": dati.secondi = d.s; break;
+          case "pezzo": dati.risposta += d.t; break;
+          case "senza_contesto": dati.risposta = d.risposta; break;
+          case "errore": throw new Error(d.errore);
+          case "fine": dati.modello = d.modello; dati.provider = d.provider; fine = true; break;
+          default: return;
+        }
+        setRisposta({...dati, risposta: dati.risposta || (fine ? "Nessun testo ricevuto" :
+          "Preparo la risposta…" + (dati.secondi ? " " + dati.secondi + " s" : ""))});
+      }
+      try {
+        const rispostaHttp = await SDK.authedFetch(BASE + "/pagina/chiedi", {
+          method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({domanda: testo}),
+        });
+        if (!rispostaHttp.ok || !rispostaHttp.body) throw new Error("Chat non disponibile: " + rispostaHttp.status);
+        lettore = rispostaHttp.body.getReader();
+        const decoder = new TextDecoder();
+        let residuo = "";
+        while (!fine) {
+          const {value, done} = await lettore.read();
+          residuo += decoder.decode(value, {stream: !done});
+          const blocchi = residuo.split(/\r?\n\r?\n/);
+          residuo = blocchi.pop();
+          for (const blocco of blocchi) evento(blocco);
+          if (done && !fine) throw new Error("Risposta interrotta prima della conclusione");
+        }
+      } catch (e) {
+        setRisposta({ok: false, errore: String(e.message || e)});
+      } finally {
+        if (lettore) lettore.cancel().catch(function () {});
+        setAttesa(false);
+      }
     }
 
     const griglia = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginTop: "14px" };

@@ -25,8 +25,8 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 - **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
-  sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. La risposta arriva a
-  pezzi, mentre il modello scrive. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
+  sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. Scheda e pagina grande mostrano i frammenti
+  appena arrivano, se modello e host li trasmettono; altrimenti mostrano la risposta completa. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
   regola il ragionamento richiesto al modello. **Ragionata** è la modalità predefinita e usa le impostazioni di Hermes.
   A tutto schermo, usa **Risposta** sotto **Chiedi**. Se scegli **Veloce**, la scelta resta salvata.
 - **Chiedi all'agente**: tre strumenti che Hermes può chiamare nelle conversazioni: `costellazione_stato`,
@@ -67,10 +67,13 @@ max_token = 900       # lunghezza massima della risposta
 
 `ragionamento` è lo sforzo di ragionamento chiesto al modello per la chat; senza quella riga vale
 l'impostazione di Hermes. Si può anche scegliere dalla scheda, con l'interruttore **Veloce / Ragionata** accanto
-alla casella della domanda: scrive (o toglie) questa riga. Con `glm-5.4`, su un secondo brain di 74 note, la
-risposta parte dopo circa 10 s con
-`none` e dopo circa 19 s con `medium`: con `none` conviene verificare, sulle proprie domande, che la risposta
-resti completa.
+alla casella della domanda: scrive (o toglie) questa riga. Il provider può adattare il livello richiesto:
+per esempio, nell'adattatore Codex provato con Astra, `none` è stato tradotto in `low`.
+
+La riscrittura della domanda ha un budget di attesa complessivo di 20 secondi. Se scade, QMD cerca
+con la domanda originale. Il limite non comprende QMD né la generazione della risposta. Una chiamata
+SDK già partita può terminare in seguito; al massimo due riscritture per processo restano in corso.
+Il file `HERMES_HOME/logs/costellazione.log` distingue riscrittura, QMD, primo testo e durata totale.
 
 Nessuna chiave in questo file: il plugin usa il modello configurato in Hermes. Dopo averlo modificato,
 il bottone **"Rileggi la configurazione"** nella scheda lo applica senza riavviare.
@@ -87,6 +90,7 @@ python tests/accettazione_chat.py       # chat con citazioni (serve la chiave de
 python tests/configurazione.py          # il file di configurazione
 python tests/cartella_generica.py       # il nucleo su una cartella qualsiasi di note
 python tests/mappa.py                   # la costellazione: nodi, legami, firma
+node tests/scheda.cjs                  # eventi della chat nella scheda, senza rete
 python tests/pagina.py                  # la pagina grande: dati, HTML, flusso della chat (senza rete)
 python tests/flusso.py                  # la risposta a pezzi e il ragionamento per chiamata (senza rete)
 python tests/preferenze.py             # l'interruttore Veloce / Ragionata (col Python dell'ambiente di Hermes)

@@ -33,7 +33,14 @@ class ClienteHermes:
         self.ragionamento = (ragionamento or "").strip() or None
 
     def _sforzo(self):
-        return {"effort": self.ragionamento} if self.ragionamento else None
+        livello = self.ragionamento
+        if not livello:
+            try:
+                from hermes_cli.config import load_config
+                livello = load_config().get("agent", {}).get("reasoning_effort")
+            except (ImportError, OSError, ValueError, AttributeError):
+                return None  # fuori da Hermes, lascia decidere il trasporto
+        return {"effort": livello} if isinstance(livello, str) and livello else None
 
     def completa(self, messaggi, max_tokens, json_mode=False, scopo="chat"):
         """``scopo`` distingue le due chiamate del nucleo: ``"costruttore"`` (scrivere le sotto-query in
@@ -51,8 +58,8 @@ class ClienteHermes:
             try:
                 r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
                              timeout=attesa, route_info=percorso, extra_body=extra, reasoning_config=sforzo)
-            except Exception:
-                if not json_mode:
+            except Exception as errore:
+                if not json_mode or getattr(errore, "status_code", None) not in (400, 422):
                     raise
                 r = call_llm(task=task, messages=messaggi, temperature=0.3, max_tokens=max_tokens,
                              timeout=attesa, route_info=percorso)   # modello che non accetta response_format
@@ -92,6 +99,17 @@ class ClienteHermes:
                               reasoning_config=self._sforzo())
         except Exception:
             yield from self._in_blocco(messaggi, max_tokens)
+            return
+        # Gli adattatori Responses possono restituire direttamente una completion, non un iteratore.
+        scelte = getattr(flusso, "choices", None)
+        messaggio = getattr(scelte[0], "message", None) if scelte else None
+        if messaggio is not None:
+            testo = getattr(messaggio, "content", None)
+            if not testo:
+                raise ValueError("Il modello non ha restituito testo")
+            yield ("pezzo", testo)
+            info = self._info(getattr(flusso, "model", None), percorso, getattr(flusso, "usage", None))
+            yield ("fine", dict(info, via="completa"))
             return
         coda = queue.Queue()
 

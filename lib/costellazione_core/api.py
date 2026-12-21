@@ -12,6 +12,8 @@ Il server HTTP, i file statici e le pagine NON stanno qui.
 from __future__ import annotations
 
 import json
+from concurrent.futures import Future
+from contextvars import copy_context
 import os
 import re
 import threading
@@ -169,6 +171,10 @@ def pulisci_snippet(s, massimo=240):
 
 def _loopback(nome):
     return nome in ("127.0.0.1", "localhost", "::1")
+
+
+# Anche se un SDK ignora il timeout, non accumulare thread a ogni nuova domanda.
+_POSTI_QUERY = threading.BoundedSemaphore(2)
 
 
 class Api:
@@ -378,6 +384,33 @@ class Api:
             return _http(url, semplice, intestazioni, timeout=15)
 
     def costruisci(self, domanda):
+        """Un solo budget di attesa per riscrittura, tentativi e avvio del client."""
+        from .clienti import ATTESA_COSTRUTTORE
+        fine = time.monotonic() + ATTESA_COSTRUTTORE
+        if not _POSTI_QUERY.acquire(blocking=False):
+            raise ErroreApi("costruttore_irraggiungibile", "riscritture già in corso")
+        esito = Future()
+        contesto = copy_context()
+
+        def lavoro():
+            try:
+                esito.set_result(contesto.run(self._costruisci, domanda, fine))
+            except Exception as errore:
+                esito.set_exception(errore)
+            finally:
+                _POSTI_QUERY.release()
+
+        try:
+            threading.Thread(target=lavoro, daemon=True, name="costellazione-query").start()
+        except RuntimeError as errore:
+            _POSTI_QUERY.release()
+            raise ErroreApi("costruttore_irraggiungibile", "riscrittura non avviata") from errore
+        try:
+            return esito.result(timeout=max(0, fine - time.monotonic()))
+        except TimeoutError as errore:
+            raise ErroreApi("costruttore_irraggiungibile", "tempo di riscrittura esaurito") from errore
+
+    def _costruisci(self, domanda, fine):
         """{lex, vec, hyde} scritti da un modello economico che vede i titoli della wiki.
 
         I modelli si provano nell'ordine di SB_RICERCA_MODEL (separati da virgole): il piano gratuito
@@ -395,7 +428,10 @@ class Api:
             {"role": "user", "content": f"Domanda: {domanda}\n\nTitoli degli articoli:\n{self.titoli()}"},
         ]
         errori = []
-        for modello in modelli:
+        # Il client di Hermes sceglie già il modello e gestisce i propri tentativi.
+        for modello in ([None] if self.cliente is not None else modelli):
+            if time.monotonic() >= fine:
+                break
             corpo = {
                 "model": modello,
                 "messages": messaggi,
@@ -574,6 +610,7 @@ class Api:
         except ErroreApi as e:
             self.ricorda("chat: costruttore saltato: " + e.messaggio[:160])
             sottoquery, info = self.riserva(domanda)
+        tempo_query = round(time.time() - inizio, 2)
         risultati, tempo_qmd = self.qmd(sottoquery)
         articoli, fonti = self.classifica(risultati)
         voci = self.passaggi(articoli, fonti)
@@ -584,6 +621,7 @@ class Api:
             "passaggi": voci,
             "sottoquery": sottoquery,
             "costruttore": info,
+            "tempo_query": tempo_query,
             "tempo_recupero": round(time.time() - inizio, 2),
             "qmd_tempo": tempo_qmd,
         }
@@ -618,7 +656,7 @@ class Api:
             # Clienti senza flusso (il cliente finto delle prove): la risposta arriva in un pezzo.
             testo, info = self.cliente.completa(messaggi, max_token)
             yield ("pezzo", testo)
-            fine = {"modello": info.get("modello"), "costo": info.get("costo"),
+            fine = {"modello": info.get("modello"), "provider": info.get("provider"), "costo": info.get("costo"),
                     "token_in": info.get("token_in"), "token_out": info.get("token_out")}
             if info.get("via"):          # per il registro: da dove e' arrivata la risposta
                 fine["via"] = info["via"]
@@ -731,4 +769,3 @@ class Api:
             "contatori": contatori,
             "ultimi_eventi": eventi,
         }
-
