@@ -1,5 +1,16 @@
 # Costellazione: registro dello stato
 
+### Punto di ripresa (23 dicembre 2026)
+
+Da fare, in ordine, con una decisione alla volta:
+
+- Pubblicare il commit locale dei documenti (`ca0bef4` e questo).
+- Decidere se escludere `output/` dalla ricerca: la raccolta `wiki` di QMD indicizza tutti i Markdown della knowledge base (`**/*.md`: 78 articoli di `wiki/`, 40 note di `raw/`, 3 prodotti di `output/`, `AGENTS.md`, `LOG.md`, `tools/`), per cui l'articolo pubblicabile del 21/12 è entrato nell'indice solo con l'aggiornamento del 22/12 sera. Opzione A, raccomandata: lasciare com'è e aggiornare l'indice quando si scrive in `output/`; opzione B: filtro nel plugin sui percorsi `output/` (mezza giornata, nessun ricalcolo dei vettori). Non cambiare la regola di QMD: richiederebbe di ricalcolare tutti i vettori.
+- Collaudo nell'app dei residui della Fase 3: palette, lingua italiana, scarico dei file (fattibile da sola guidando l'app, procedura in `costellazione-prodotto/references/collaudo.md`); per la spia nella barra di stato globale verificare prima che cosa offre l'SDK di Desktop.
+- Fase 4: iniziare dal metodo di installazione da zero.
+
+Stato dell'ambiente di Ros al 22/12 sera: configurazione di Costellazione ai valori predefiniti, indice QMD con la sola raccolta `wiki` (124 documenti, nessun vettore da calcolare), cartella di prova rimossa.
+
 ### 22 dicembre 2026, sera: indice di ricerca dopo un aggiornamento
 
 Dopo un aggiornamento il rapporto non offre più solo «Not now». Se l'archivio è già stato aggiunto a QMD compare **Aggiorna l'indice di ricerca**: nuova rotta `POST /brain/indice`, che su conferma lancia in background il solo `qmd update` (tutte le raccolte registrate, mai i vettori) e ne riporta l'esito; se l'archivio non è mai stato aggiunto compare **Aggiungi a QMD e apri**, come dopo una creazione. L'archivio ricorda la propria raccolta nel suo stato (`collezione` in `.costellazione/importazione.json`); l'attivazione scrive in ordine raccolta, stato dell'archivio, configurazione e annulla i passi fatti se uno fallisce, con la conferma che torna spendibile solo a annullo completo.
