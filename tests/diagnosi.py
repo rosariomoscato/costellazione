@@ -75,9 +75,14 @@ with tempfile.TemporaryDirectory() as cartella:
         "    print('Done! Embedded 28 chunks from 3 documents in 1s')\n", encoding="utf-8")
     viste = []
     esito = avvio.aggiorna_indice({"ok": True, "comando": [sys.executable, str(finto)]}, dict(os.environ), riga=viste.append)
-    controllo("aggiorna_indice: ok, con i secondi di update ed embed", esito["ok"] and set(esito["secondi"]) == {"update", "embed"} and esito["secondi"]["embed"] >= 1, f"| {esito['secondi']}")
+    controllo("aggiorna_indice: ok, con i secondi di update ed embed", esito["ok"] and set(esito["secondi"]) == {"update", "embed"} and esito["secondi"]["embed"] >= 1 and esito.get("vettori") is False, f"| {esito['secondi']} {esito.get('vettori')}")
     controllo("aggiorna_indice: spiega che gli hash non sono documenti e chiude col tempo",
               any("non sono documenti" in r for r in viste) and any("vettori calcolati in" in r for r in viste), f"| {viste[-3:]}")
+    viste.clear()
+    esito = avvio.aggiorna_indice({"ok": True, "comando": [sys.executable, str(finto)]}, dict(os.environ), riga=viste.append, vettori=False)
+    controllo("aggiorna_indice senza vettori: resta al solo update, lo dice e segnala che mancano",
+              esito["ok"] and set(esito["secondi"]) == {"update"} and esito["secondi"]["update"] < 1 and esito.get("vettori") is True
+              and any("vettori" in r for r in viste) and not any("vettori calcolati in" in r for r in viste), f"| {esito['secondi']} {viste[-2:]}")
 
 print(f"\ndiagnosi: {sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

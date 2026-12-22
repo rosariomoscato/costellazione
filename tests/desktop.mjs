@@ -493,6 +493,170 @@ fatta = chiamate.filter(c => c.percorso === '/brain/aggiorna').at(-1)
 assert.deepEqual(fatta.opzioni.body, { gettone: 'c', intelligente: true }, 'aggiornamento intelligente: gettone e consenso')
 assert.ok(testo(rendi()).includes('Temi trasversali: 1'), 'aggiornamento intelligente: modello e temi nel rapporto')
 premi(rendi(), 'Non ora'); await tick()
+
+// ---------- 10b. L'indice di ricerca dopo un aggiornamento: su conferma, con l'esito in arrivo ----------
+const attesa = ms => new Promise(r => setTimeout(r, ms))
+const attivato = { ...rapporto, indice: 'aggiorna', gettone_indice: 'i1' }
+let indiceFinto = { ok: true, stato: 'in_corso' }
+const aggiornaArchivio = async () => {
+  scelta = { ok: true, folder: { path: 'D:/fonti' } }; premi(rendi(), 'Crea un nuovo Second Brain'); await tick()
+  scelta = { ok: true, folder: { path: 'D:/archivi' } }; premi(rendi(), 'Scegli destinazione'); await tick()
+  premi(rendi(), 'Aggiorna archivio'); await tick()
+}
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
+await aggiornaArchivio()
+visto = testo(rendi())
+assert.ok(visto.includes('Archivio aggiornato') && visto.includes('indice di ricerca') && visto.includes('senza calcolare i vettori'),
+  'archivio attivato: il rapporto propone l’aggiornamento dell’indice e dice che i vettori no')
+assert.ok(tab(rendi(), 'Aggiorna l’indice di ricerca') && tab(rendi(), 'Non ora') && !tab(rendi(), 'Aggiungi a QMD e apri'),
+  'archivio attivato: bottone per l’indice e Not now, nessuna attivazione')
+const primaIndice = chiamate.length
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+assert.deepEqual(chiamate.slice(primaIndice).map(c => [c.percorso, c.opzioni.body]), [['/brain/indice', { gettone: 'i1' }]],
+  'aggiornamento dell’indice: solo il gettone, e solo su conferma')
+visto = testo(rendi())
+assert.ok(visto.includes('Aggiorno l’indice di ricerca') && visto.includes('nuove: 1') && !tab(rendi(), 'Aggiorna l’indice di ricerca') && tab(rendi(), 'Non ora'),
+  'mentre lavora: attesa dentro il rapporto, il bottone non c’è, Not now resta')
+indiceFinto = { ok: true, stato: 'pronta', secondi: { update: 3 }, vettori: false }
+await attesa(1600)
+visto = testo(rendi())
+assert.ok(visto.includes('Indice di ricerca aggiornato in 3 s') && !visto.includes('calcolali') && visto.includes('nuove: 1') && !tab(rendi(), 'Aggiorna l’indice di ricerca'),
+  'indice aggiornato: esito con i secondi, rapporto conservato, nessun bottone')
+const dopoEsito = chiamate.length
+await attesa(2200)
+assert.equal(chiamate.length, dopoEsito, 'indice aggiornato: il controllo dello stato si ferma')
+assert.ok(testi.get(ID).it.scelta.indiceAggiornato(3, true).includes('calcolali') && testi.get(ID).en.scelta.indiceAggiornato(3, true).includes('vectors'),
+  'se mancano vettori l’esito lo dice, in italiano e in inglese')
+premi(rendi(), 'Non ora'); await tick()
+
+// L'indice non si aggiorna: detto in chiaro, il bottone non resta
+indiceFinto = { ok: true, stato: 'in_corso' }
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+indiceFinto = { ok: true, stato: 'errore', errore: 'qmd è terminato con codice 2' }
+await attesa(1600)
+visto = testo(rendi())
+assert.ok(visto.includes('Indice di ricerca non aggiornato') && visto.includes('codice 2') && !tab(rendi(), 'Aggiorna l’indice di ricerca') && tab(rendi(), 'Non ora'),
+  'errore dell’indice: detto in chiaro, nessun bottone, Not ora per chiudere')
+premi(rendi(), 'Non ora'); await tick()
+
+// La raccolta QMD non c'è più: si può aggiungere di nuovo, con la conferma arrivata dall'errore
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: false, errore: 'La raccolta QMD di questo archivio non c’è più: aggiungila di nuovo.', attiva: true, gettone: 'i2' }
+  : percorso === '/brain/attiva' ? { ok: true, cartella: aggiornamento.cartella, collezione: 'brain-9' } : STATO
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+visto = testo(rendi())
+assert.ok(visto.includes('non c’è più') && tab(rendi(), 'Aggiungi a QMD e apri') && !tab(rendi(), 'Aggiorna l’indice di ricerca'),
+  'raccolta scomparsa: detto in chiaro e si può aggiungere di nuovo')
+premi(rendi(), 'Aggiungi a QMD e apri'); await tick()
+assert.deepEqual([chiamate.at(-2).percorso, chiamate.at(-2).opzioni.body], ['/brain/attiva', { gettone: 'i2' }], 'attivazione dopo l’aggiornamento: la conferma arrivata dal backend')
+assert.ok(testo(rendi()).includes('Archivio aperto') && !testo(rendi()).includes('Indice di ricerca non aggiornato'), 'attivazione dopo l’aggiornamento: stesso esito della creazione, l’errore precedente sparisce')
+
+// Archivio mai attivato: dopo l'aggiornamento si aggiunge a QMD, non si aggiorna nessun indice
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento
+  : percorso === '/brain/aggiorna' ? { ...rapporto, indice: 'attiva', gettone_indice: 'i3' } : STATO
+await aggiornaArchivio()
+visto = testo(rendi())
+assert.ok(visto.includes('aggiungi questo archivio a QMD') && tab(rendi(), 'Aggiungi a QMD e apri') && !tab(rendi(), 'Aggiorna l’indice di ricerca'),
+  'archivio mai attivato: si aggiunge a QMD, nessun aggiornamento di indice')
+premi(rendi(), 'Non ora'); await tick()
+assert.equal(testi.get(ID).en.scelta.aggiornaIndice, 'Update search index')
+
+// Rifiuto temporaneo (indice occupato): rapporto e bottone restano, l'errore ha la sua etichetta
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: false, errore: 'Indice occupato: riprova al termine.' } : STATO
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+visto = testo(rendi())
+assert.ok(visto.includes('Indice di ricerca non aggiornato') && visto.includes('Indice occupato') && !visto.includes('Cartella non salvata')
+  && visto.includes('nuove: 1') && tab(rendi(), 'Aggiorna l’indice di ricerca') && tab(rendi(), 'Non ora'),
+  'rifiuto temporaneo: rapporto e bottone restano, l’errore ha la sua etichetta')
+premi(rendi(), 'Non ora'); await tick()
+
+// Attivazione rifiutata (mappa in costruzione): rapporto e bottone restano, si può riprovare
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento
+  : percorso === '/brain/aggiorna' ? { ...rapporto, indice: 'attiva', gettone_indice: 'i4' }
+  : percorso === '/brain/attiva' ? { ok: false, errore: 'Mappa in costruzione: riprova al termine.' } : STATO
+await aggiornaArchivio()
+premi(rendi(), 'Aggiungi a QMD e apri'); await tick()
+visto = testo(rendi())
+assert.ok(visto.includes('Mappa in costruzione') && !visto.includes('Cartella non salvata') && visto.includes('nuove: 1') && tab(rendi(), 'Aggiungi a QMD e apri'),
+  'attivazione rifiutata: rapporto e bottone restano, si può riprovare')
+premi(rendi(), 'Non ora'); await tick()
+
+// Rifiuto definitivo (conferma scaduta): l'errore resta, il bottone no, si va dalla dashboard
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: false, errore: 'Conferma scaduta: ripeti la selezione.', definitiva: true } : STATO
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+visto = testo(rendi())
+assert.ok(visto.includes('Indice di ricerca non aggiornato') && visto.includes('Conferma scaduta') && !tab(rendi(), 'Aggiorna l’indice di ricerca')
+  && visto.includes('indice QMD dalla dashboard') && tab(rendi(), 'Non ora'),
+  'rifiuto definitivo: l’errore resta, il bottone no, rimanda alla dashboard')
+premi(rendi(), 'Non ora'); await tick()
+
+// Attivazione definitiva rifiutata (archivio modificato): il bottone non resta
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento
+  : percorso === '/brain/aggiorna' ? { ...rapporto, indice: 'attiva', gettone_indice: 'i5' }
+  : percorso === '/brain/attiva' ? { ok: false, errore: 'Attivazione non completata. Archivio conservato. ValueError', definitiva: true } : STATO
+await aggiornaArchivio()
+premi(rendi(), 'Aggiungi a QMD e apri'); await tick()
+assert.ok(testo(rendi()).includes('Archivio conservato') && !tab(rendi(), 'Aggiungi a QMD e apri') && tab(rendi(), 'Non ora'),
+  'attivazione definitiva rifiutata: detto in chiaro, il bottone non resta')
+premi(rendi(), 'Non ora'); await tick()
+
+// Il servizio è stato ricaricato mentre lavorava: non si aspetta un quarto d'ora
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
+indiceFinto = { ok: true, stato: 'ferma' }
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+await attesa(1600)
+visto = testo(rendi())
+assert.ok(visto.includes('servizio è stato ricaricato') && !tab(rendi(), 'Aggiorna l’indice di ricerca') && !visto.includes('Aggiorno l’indice'),
+  'servizio ricaricato durante il lavoro: detto subito, nessuna attesa')
+premi(rendi(), 'Non ora'); await tick()
+
+// Una nuova registrazione dell host (ricarica) ferma il controllo periodico
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
+indiceFinto = { ok: true, stato: 'in_corso' }
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+plugin.register(ctx)
+const dopoRegister = chiamate.length
+await attesa(2200)
+assert.ok(chiamate.slice(dopoRegister).every(c => c.percorso !== '/indicizza'), 'una nuova registrazione ferma il controllo periodico')
+albero = vai(rendi(), 'Stato'); await tick()          // la registrazione riporta sulla scheda Costellazione, come fa l'app
+
+// L'esito senza secondi non stampa "undefined" e il paragrafo non invita più ad aggiornare
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
+  : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
+indiceFinto = { ok: true, stato: 'pronta', secondi: null }
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+await attesa(1600)
+visto = testo(rendi())
+assert.ok(visto.includes('Indice di ricerca aggiornato') && !visto.includes('undefined') && !tab(rendi(), 'Aggiorna l’indice di ricerca')
+  && !visto.includes('aggiorna l’indice di ricerca:'),
+  'esito senza secondi: nessun "undefined", e il paragrafo non invita più ad aggiornare')
+premi(rendi(), 'Non ora'); await tick()
+
+// 'Non ora' mentre lavora: nessun'altra lettura dello stato dell'indice
+indiceFinto = { ok: true, stato: 'in_corso' }
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+await attesa(1600)
+premi(rendi(), 'Non ora'); await tick()
+const dopoChiusura = chiamate.length
+await attesa(2200)
+assert.ok(chiamate.slice(dopoChiusura).every(c => c.percorso !== '/indicizza') && !testo(rendi()).includes('indice di ricerca'),
+  'chiuso con Non ora mentre lavora: il controllo periodico si ferma')
+// Un controllo in corso quando l'host scarica il plugin: lo smontaggio è nella sezione Pulizia
+await aggiornaArchivio()
+premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
 risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO
 albero = vai(rendi(), 'Costellazione'); await tick(); albero = vai(rendi(), 'Stato'); await tick()
 
@@ -506,8 +670,9 @@ albero = vai(albero, 'Costellazione')              // tab della mappa: la pagina
 premi(albero, 'Ricarica')                          // rilettura della pagina in corso
 albero = rendi()
 assert.equal(iframe(albero)?.props.srcDoc, HTML, 'durante la rilettura la pagina resta visibile')
+await attesa(1100)                                  // la lettura dello stato dell'indice parte e resta in volo
 const letture = chiamate.length
-assert.deepEqual(chiamate.slice(-2).map(c => c.percorso), ['/stato', '/pagina/integra'])
+assert.deepEqual(chiamate.slice(-3).map(c => c.percorso), ['/stato', '/pagina/integra', '/indicizza'])
 for (const fn of dispose) fn()                     // l'host scarica il plugin (disable, reload)
 assert.equal(area('routes').length, 0, 'le contribuzioni sono tolte')
 assert.equal(window.__COSTELLAZIONE_TRASPORTO__, undefined, 'il bridge è rimosso da window')
@@ -516,9 +681,11 @@ await tick()                                       // le due letture in corso ar
 albero = renderizza(renderPagina())
 assert.ok(testo(albero).includes('Preparo la costellazione') && iframe(albero) === null, 'la pagina è azzerata e la risposta tardiva non si applica')
 assert.equal(chiamate.length, letture, 'nessuna lettura dopo il dispose')
+await attesa(2200)
+assert.equal(chiamate.length, letture, 'dopo il dispose non riparte nemmeno il controllo periodico dell’indice')
 premi(albero, 'Stato')                             // qui la vista dello stato si rimonta solo per guardarlo: la sua lettura resta in sospeso
 albero = renderizza(renderPagina())
 assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C:/Users/esempio/second-brain') && !testo(albero).includes('costellazione.toml'),
   'lo stato è azzerato e la sua risposta tardiva non si applica')
 
-console.log('OK desktop: palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, inglese, pulizia')
+console.log('OK desktop: palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, inglese, pulizia, indice di ricerca dopo un aggiornamento')
