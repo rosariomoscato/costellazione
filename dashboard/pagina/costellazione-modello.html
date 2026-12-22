@@ -872,7 +872,7 @@ const DATI = @@DATI@@;
       .forEach(function (n) {
         var d = document.createElement('div'); d.textContent = n.titolo;
         var s = document.createElement('small'); s.textContent = n.wiki.replace(/-/g, ' '); d.appendChild(s);
-        d.addEventListener('click', function () { chiudiRisultati(); seleziona(n); centra(n); });
+        d.addEventListener('click', function () { chiudiRisultati(); mostra(n); });
         risultati.appendChild(d);
       });
     sincronizzaPannello();
@@ -921,7 +921,7 @@ const DATI = @@DATI@@;
           d.textContent = n.titolo;
           var e = document.createElement('em'); e.textContent = n.tipo === 'fonte' ? 'fonte in raw' : n.wiki.replace(/-/g, ' '); d.appendChild(e);
           var s = document.createElement('small'); s.textContent = x.snippet || (n.tipo === 'articolo' ? (n.desc || '') : n.id); d.appendChild(s);
-          d.addEventListener('click', function () { chiudiRisultati(); if (n.tipo === 'fonte') mostra(n); else { seleziona(n); centra(n); } });
+          d.addEventListener('click', function () { chiudiRisultati(); mostra(n); });
         } else {
           var a = document.createElement('a'); a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/'); a.target = '_blank'; a.rel = 'noreferrer';
           a.textContent = x.titolo || x.percorso; d.appendChild(a);

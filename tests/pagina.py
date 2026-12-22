@@ -145,7 +145,11 @@ with tempfile.TemporaryDirectory() as cartella:
               "parti.forEach(gestisciEvento);" not in pagina
               and pagina.count("clearInterval(attesa)") == modello.count("clearInterval(attesa)") + 1
               and pagina.index("event: passaggi') === 0") < pagina.index("clearInterval(attesa); gestisciEvento(b);"))
-
+    controllo("ricerca: un clic su un risultato apre subito la nota (articoli e fonti), sia semantica sia filtro locale",
+              modello.count("chiudiRisultati(); mostra(n); })") == 2
+              and "chiudiRisultati(); seleziona(n); centra(n); })" not in modello
+              and "if (n.tipo === 'fonte') mostra(n); else { seleziona(n); centra(n); }" not in modello
+              and pagina.count("chiudiRisultati(); mostra(n); })") == 2)
     controllo("barra: Chiedi e Risposta a tutta larghezza, quattro comandi in due coppie",
               "#pannello .bottoni #b-chiedi, #pannello .bottoni #b-risposta { grid-column: 1 / -1; }" in pagina
               and "repeat(2, minmax(0, 1fr))" in pagina and "grid-auto-rows: 36px" in pagina)
