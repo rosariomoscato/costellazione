@@ -2,7 +2,7 @@
 
 > Il secondo cervello di chi lavora con documenti e note, come plugin di Hermes.
 > Questo è il piano di riferimento. Il registro di ciò che è fatto e di ciò che resta è in `STATO.md`.
-> Aggiornato il 21 dicembre 2026.
+> Aggiornato il 22 dicembre 2026.
 
 ## 1. Le decisioni già prese
 
@@ -33,14 +33,14 @@
 
 ## 3. Le fasi
 
-**Avanzamento al 21 dicembre 2026** (i dettagli sono in `STATO.md`):
+**Avanzamento al 22 dicembre 2026** (i dettagli sono in `STATO.md`):
 
 | Fase | Stato | Quando |
 |---|---|---|
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
 | 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
-| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati e provati in automatico; restano i collaudi in Desktop (elenco in `STATO.md`). | 21/12/2026 - |
+| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati, installati nell'app e collaudati da Ros nell'app reale il 22/12. Restano: attivazione QMD di un archivio di prova dall'app, aggiornamento dell'indice QMD dopo un aggiornamento, ricerca con il mouse, palette, italiano, spia nella barra di stato, scarico dei file (elenco in `STATO.md`) | 21/12/2026 - |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
 
@@ -91,7 +91,7 @@ su installazione pulita e la verifica delle prestazioni a freddo su hardware di 
 - pagina "Costellazione" con la stessa interfaccia;
 - comando dalla palette, spia di stato nella barra, apertura e creazione guidata del Second Brain (collaudo Desktop da completare);
 - inglese e italiano;
-- Rapida e Intelligente: completare in Desktop un import di prova con conferma esplicita, senza cambiare la collezione personale;
+- Rapida e Intelligente: import di prova con conferma esplicita completato in Desktop il 22/12 (Ros, archivio di prova, chiuso con **Not now**, collezione personale non cambiata);
 - criterio: stesso giro di prova dell'app Desktop.
 
 Primo incremento (21/12): `desktop/plugin.js` con comando in palette, voce nella barra e pagina dello stato reale da `/stato` via `ctx.rest`, testi IT/EN; test `tests/desktop.mjs` su SDK simulato, `doctor` e `validate` superati. **Verificato sull'app reale il 21/12** (Desktop 1.0.8+39, inglese): in Agents → Hermes → Plugins il backend è acceso e un interruttore separato **Costellazione** porta la metà desktop On; compare la voce nella barra laterale, la pagina mostra cartella e configurazione dal file con zero avvisi, **Refresh** cambia l'orario. Palette e italiano restano verificati solo nei test.
@@ -104,7 +104,7 @@ Prima collaudare Rapida e Intelligente nell’app su archivi di prova. Poi confr
 
 Criterio di accettazione: aggiungendo tre fonti a un archivio di 500, elaborare le tre nuove e aggiornare solo gli articoli interessati. Una seconda esecuzione senza modifiche non deve produrre duplicati né chiamate al modello.
 
-Stato (22/12, pomeriggio): implementata nel nucleo, nelle rotte e in Desktop e provata in automatico (`tests/incrementale.py` 22/22, `tests/incrementale_api.py` 13/13): una fonte nuova fra 125 invariate viene elaborata da sola; una seconda esecuzione senza modifiche non scrive e non chiama il modello. La prova con 500 fonti non è stata fatta. Con il modello reale (GLM-5.4) il tema nuovo ha collegato due fonti all'articolo già presente segnalando l'orario in conflitto. Restano il collaudo nell'app e l'aggiornamento dell'indice QMD dopo un aggiornamento.
+Stato (22/12, pomeriggio): implementata nel nucleo, nelle rotte e in Desktop e provata in automatico (`tests/incrementale.py` 22/22, `tests/incrementale_api.py` 13/13): una fonte nuova fra 125 invariate viene elaborata da sola; una seconda esecuzione senza modifiche non scrive e non chiama il modello. La prova con 500 fonti non è stata fatta. Con il modello reale (GLM-5.4) il tema nuovo ha collegato due fonti all'articolo già presente segnalando l'orario in conflitto. Collaudata da Ros nell'app reale il 22/12 (creazione intelligente e aggiornamento con una fonte nuova e una modificata) e pubblicata nel commit `a51aabf`. Restano la prova con 500 fonti e l'aggiornamento dell'indice QMD dopo un aggiornamento.
 
 ### Fase 4: pubblicazione (2-3 giorni)
 
