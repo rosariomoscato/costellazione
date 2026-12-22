@@ -1,5 +1,15 @@
 # Costellazione: registro dello stato
 
+### 22 dicembre 2026, pomeriggio: compilazione incrementale (Ros assente)
+
+Sviluppata nel repository, non installata nell'app e non pubblicata. Il nucleo conserva lo stato dell'importazione, distingue fonti nuove, modificate, invariate e scomparse e aggiunge o riscrive senza mai cancellare; le schede cambiate a mano restano intatte. L'anteprima su un archivio esistente diventa aggiornamento; nuova rotta `POST /brain/aggiorna`. In Intelligente le nuove fonti vengono confrontate con fino a sei articoli già presenti.
+
+Prove: `tests/incrementale.py` 22/22 e `tests/incrementale_api.py` 13/13, Desktop con i nuovi percorsi, suite completa verde (`tests/strumenti.py`: una prima esecuzione con risposta del modello senza citazioni, regolare alla ripetizione e sul codice di partenza). Prova con GLM-5.4 su due fonti sintetiche più due articoli esistenti: 37,8 s, 520 token in ingresso e 1226 in uscita, tema con fonti `[1, 2, -1]`, collegamento all'articolo pertinente e orario in conflitto segnalato. Limiti non superati nelle prove: archivio di 125 fonti, non 500.
+
+Revisione indipendente (revisore con contesto separato) prima del commit: otto difetti trovati e corretti con test di regressione dedicati (`tests/incrementale_revisione.py`, 18/18, ogni difetto rosso prima della correzione): nome di scheda alterato nello stato, id negativi nelle schede del modello, correzioni manuali fatte tra anteprima e conferma, segno di scomparsa non cancellato quando la fonte torna, cartella delle fonti non riconosciuta dopo uno spostamento, schede in corso di riscrittura passate al modello come articoli esistenti, percorso dell'archivio non risolto, piano ricevuto modificato dall'aggiornamento. Su suggerimento della verifica finale: una scheda o un tema presente in una posizione non registrata non viene mai sovrascritto, il backend controlla la mappa prima di pagare la chiamata al modello lasciando valida la conferma, la posizione delle fonti nello stato deve essere una stringa. La seconda verifica indipendente non ha più segnalato difetti. Non provato: archivio raggiunto tramite collegamento (`symlink` o junction).
+
+Nota di metodo: due sessioni GLM delegate si sono fermate con la chiamata al modello senza risposta (nove minuti); il codice è stato scritto direttamente da questa chat, che gira su GLM-5.4.
+
 ### 22 dicembre 2026: compilazione intelligente
 
 Ros conferma la presenza dei pulsanti Apri e Crea del precedente incremento. Nuova scelta Rapida/Intelligente in anteprima. Con due documenti sintetici, gateway reale e fallback Astra: 7 s, 312 token di ingresso e 238 di uscita, due schede più un confronto con gli orari discordanti e le fonti. Configurazione invariata. Costo non disponibile. Test Desktop simulato, resta il collaudo con il selettore reale. Nessun embedding automatico.
@@ -19,7 +29,7 @@ Selettore in Stato: scelta, anteprima e conferma con SDK simulato; prove su cart
 
 ## Fase corrente
 
-**Fase 3 in corso al 22 dicembre 2026.** Stato e pagina grande collaudati in Desktop. Confermati il fallback e la presenza dei pulsanti Apri e Crea. Le modalità Rapida e Intelligente sono installate; la prova completa nell’app è ancora aperta. Restano ricerca con il mouse, palette, italiano, spia globale e download. L’installazione pulita resta un requisito della Fase 4.
+**Fase 3 in corso al 22 dicembre 2026.** Stato e pagina grande collaudati in Desktop. Confermati il fallback e la presenza dei pulsanti Apri e Crea. Le modalità Rapida e Intelligente sono installate; la prova completa nell’app è ancora aperta. L’aggiornamento incrementale è implementato nel repository nel pomeriggio, non ancora installato nell’app. Restano ricerca con il mouse, palette, italiano, spia globale e download. L’installazione pulita resta un requisito della Fase 4.
 
 ### Fase 3: primo incremento, la pagina dello stato (21 dicembre)
 
@@ -141,10 +151,18 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ## Da fare
 
-### Alla ripresa
+### Test manuali nell'app reale (22 dicembre 2026)
 
-- [ ] In Desktop provare Rapida e Intelligente con due fonti sintetiche, destinazioni separate e nessuna attivazione sull’indice personale. Verificare anteprima, consenso, fonti e confronto degli orari discordanti.
-- [ ] Avviare la compilazione incrementale approvata il 22 dicembre 2026, non ancora implementata. Criteri e protezione degli interventi manuali in `PIANO.md`, Fase 3.
+- [x] Riavvio dell’interruttore Desktop e pulsanti **Open an existing Second Brain** / **Create a new Second Brain**: Ros, 22/12 ore 17, nessun errore.
+- [x] Creazione intelligente dall’app: Ros, 22/12 ore 17. Riepilogo con 2 documenti e 0 esclusi, **Intelligent** con avviso sul fallback e «cost unavailable», 3 schede e tema con divergenza sugli orari. Riferimenti verificati sul disco: doc-001 (locandina.md) indica le 16 e doc-002 (manifesto.txt) le 15. Il tema doc-003 attribuisce correttamente entrambi gli orari. Modello effettivo non annotato.
+- [x] Chiusura con **Not now**, senza **Add to QMD and open**: confermato da Ros.
+- [x] Apertura con **Open an existing Second Brain**: Ros, 22/12 ore 17, percorso dell'archivio di prova e avviso prima di **Save folder**, chiuso con **Cancel** senza salvare.
+- [x] Creazione rapida da zero (**Quick**): Ros, 22/12 ore 17, un documento: 1 scheda, nessuna sintesi AI, configurazione personale invariata (verificato sul disco).
+- [ ] Attivazione QMD di un archivio di prova (**Add to QMD and open**): crea una collezione nuova nel catalogo QMD e cambia la cartella configurata; da decidere con Ros e con copia della configurazione prima.
+- [x] Aggiornamento dall’app: Ros, 22/12 ore 17, con 1 fonte nuova e 1 modificata: «Update of an existing archive» con 1 new, 1 changed, 1 unchanged, 0 missing, poi **Update archive** senza errori.
+- [ ] Da valutare: nella prova `tests/strumenti.py` il modello di riserva (Gemini) ha risposto due volte su tre senza citazioni `[n]`, regolare alla ripetizione; capire se serve un richiamo più netto quando il fallback cambia modello.
+- [ ] Restano aperti dall'app reale: ricerca con il mouse, palette, italiano, spia nella barra di stato globale, download dei file; installazione pulita in Fase 4.
+- [ ] Aggiornamento incrementale: implementato il 22/12/2026 nel pomeriggio (sezione in testa), da installare nell'app al ritorno di Ros e da collaudare insieme ai percorsi di creazione. Criteri e protezione degli interventi manuali in `PIANO.md`, Fase 3.
 
 ### Subito
 

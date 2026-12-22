@@ -40,7 +40,7 @@
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
 | 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
-| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura e creazione Rapida/Intelligente implementate. Prossimo passo: collaudo dei due percorsi in Desktop, poi compilazione incrementale. | 21/12/2026 - |
+| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati e provati in automatico; restano i collaudi in Desktop (elenco in `STATO.md`). | 21/12/2026 - |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
 
@@ -98,11 +98,13 @@ Primo incremento (21/12): `desktop/plugin.js` con comando in palette, voce nella
 
 Secondo incremento (21-22/12), **completato e collaudato nell'app reale**: la pagina grande in iframe `srcdoc` con schede **Costellazione** e **Stato**; rotte JSON `GET /pagina/integra` (l'HTML della pagina) e `POST /pagina/domanda` (gli eventi della chat in una lista, la stessa logica di `/pagina/chiedi`); ponte della pagina verso `ctx.rest` (`window.__COSTELLAZIONE_TRASPORTO__`, che l'ADATTATORE prende prima dell'SDK della dashboard); vista per montaggio del modulo `lib/costellazione_core/pagina.py` (il gateway ricarica `dashboard/` ma non `lib/`); micro-costellazione di attesa accanto al conteggio. Attività residue della fase: ricerca Desktop provata con il mouse, palette e italiano nell'app reale, spia di stato nella barra di stato dell'applicazione (distinta da quella nella pagina), collaudo del selettore della cartella nell’app reale (implementato e testato con SDK simulato), scarico dei file in Desktop.
 
-#### Compilazione incrementale: proposta approvata il 22/12/2026, da implementare
+#### Compilazione incrementale: approvata e implementata il 22/12/2026
 
 Prima collaudare Rapida e Intelligente nell’app su archivi di prova. Poi confrontare le fonti con l’ultima importazione, distinguere i file nuovi, modificati e invariati e mostrare l’impatto prima della conferma. Recuperare gli articoli pertinenti per rilevare legami e divergenze con le nuove fonti. Proteggere le modifiche manuali: mostrare i conflitti, senza sovrascrivere o eliminare note in automatico.
 
 Criterio di accettazione: aggiungendo tre fonti a un archivio di 500, elaborare le tre nuove e aggiornare solo gli articoli interessati. Una seconda esecuzione senza modifiche non deve produrre duplicati né chiamate al modello.
+
+Stato (22/12, pomeriggio): implementata nel nucleo, nelle rotte e in Desktop e provata in automatico (`tests/incrementale.py` 22/22, `tests/incrementale_api.py` 13/13): una fonte nuova fra 125 invariate viene elaborata da sola; una seconda esecuzione senza modifiche non scrive e non chiama il modello. La prova con 500 fonti non è stata fatta. Con il modello reale (GLM-5.4) il tema nuovo ha collegato due fonti all'articolo già presente segnalando l'orario in conflitto. Restano il collaudo nell'app e l'aggiornamento dell'indice QMD dopo un aggiornamento.
 
 ### Fase 4: pubblicazione (2-3 giorni)
 

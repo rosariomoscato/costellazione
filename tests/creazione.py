@@ -29,7 +29,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (src/'Due.txt').write_bytes(originale['Due.txt'])
     a = prepara(); b = crea(); assert b['ok'], b
     base = Path(b['cartella']); assert base.parent == dst and base.name=='Second Brain'
-    assert not crea()['ok'] and not prepara()['ok']
+    assert not crea()['ok'], "il gettone di creazione e' monouso"
+    dopo = prepara()
+    assert dopo['ok'] and dopo['modo'] == 'aggiorna' and dopo['numero'] == 0 and dopo['gettone'] is None, dopo   # nessuna novita
     assert originale == {f.name:f.read_bytes() for f in src.iterdir()}
     assert not (casa/'costellazione.toml').exists()
     dati=pagina.dati(None,base)
