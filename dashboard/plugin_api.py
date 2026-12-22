@@ -215,13 +215,18 @@ def _avvia_mappa(ricomincia=False):
     if not ricomincia:
         try:
             conservato = json.loads(_file_mappa().read_text(encoding="utf-8"))
-            if conservato.get("firma") == firma:
+            if conservato.get("firma") == firma and conservato.get("radice_cache") == str(api.radice):
                 with _MAPPA_SERRATURA:
+                    if api is not _NUCLEO_API:
+                        return
+                    conservato.pop("radice_cache", None)
                     _MAPPA.update(stato="pronta", dati=conservato, errore=None, fatto=len(note), totale=len(note))
                 return
         except (OSError, ValueError):
             pass
     with _MAPPA_SERRATURA:
+        if api is not _NUCLEO_API:
+            return
         _MAPPA.update(stato="in_corso", fatto=0, totale=len(note), dati=None, errore=None)
     threading.Thread(target=_costruisci_mappa, args=(api, firma), daemon=True).start()
 
@@ -237,7 +242,7 @@ def _costruisci_mappa(api, firma):
         dati["firma"] = firma
         try:
             _file_mappa().parent.mkdir(parents=True, exist_ok=True)
-            _file_mappa().write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+            _file_mappa().write_text(json.dumps(dict(dati, radice_cache=str(api.radice)), ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
         with _MAPPA_SERRATURA:
@@ -287,6 +292,123 @@ def nota(percorso: str = ""):
 
 class Cartella(BaseModel):
     cartella: str
+
+
+class NuovoBrain(BaseModel):
+    fonti: str
+    destinazione: str
+
+
+class ConfermaBrain(BaseModel):
+    gettone: str
+    intelligente: bool = False  # il gettone vincola anche il testo estratto
+
+
+_importazioni = {}
+_lock_import = threading.Lock()
+
+
+def _conserva(dati):
+    import secrets
+    import time
+    with _lock_import:
+        while len(_importazioni) >= 16:
+            _importazioni.pop(next(iter(_importazioni)))
+        chiave = secrets.token_urlsafe(24)
+        _importazioni[chiave] = (time.monotonic()+600, dati)
+        return chiave
+
+
+def _consuma(chiave, tipo):
+    with _lock_import:
+        fine, dati = _importazioni.pop(chiave, (0, ()))
+    if not dati or fine < time.monotonic() or dati[0] != tipo:
+        raise ValueError('Conferma scaduta: ripeti la selezione')
+    return fine, dati[1:]
+
+
+@router.post('/brain/anteprima')
+def prepara_brain(c: NuovoBrain):
+    creazione = _modulo_installato("creazione")
+    try:
+        base, docs, motivi, firma = creazione.scansione(c.fonti, c.destinazione)
+        return dict(ok=True, cartella=str(base), numero=len(docs), esclusi=sum(motivi.values()),
+                    motivi=motivi, stima=creazione.preventivo(docs), gettone=_conserva(('crea', c, firma)))
+    except (OSError, ValueError) as e:
+        return dict(ok=False, errore=str(e)[:250])
+
+
+@router.post('/brain/crea')
+def crea_brain(c: ConfermaBrain):
+    creazione = _modulo_installato("creazione")
+    try:
+        _, (scelta, firma) = _consuma(c.gettone, 'crea')
+        base, docs, _, ora = creazione.scansione(scelta.fonti, scelta.destinazione)
+        if ora != firma:
+            raise ValueError('Fonti cambiate: ripeti la selezione')
+        analisi = creazione.compila(docs, _api_nucleo().cliente) if c.intelligente else None
+        creazione.crea(base, docs, analisi)
+        temi = len(analisi[1]) if analisi else 0
+        uso = analisi[2] if analisi else {}
+        return dict(ok=True, cartella=str(base), numero=len(docs), temi=temi,
+                    modello=uso.get('modello'), provider=uso.get('provider'),
+                    token_in=uso.get('token_in'), token_out=uso.get('token_out'),
+                    gettone=_conserva(('indice', base, len(docs)+temi)))
+    except (OSError, ValueError) as e:
+        return dict(ok=False, errore=str(e)[:250])
+
+
+@router.post('/brain/attiva')
+def attiva_brain(c: ConfermaBrain):
+    """Solo su ulteriore conferma: nuova collezione, mai update/embed globale."""
+    with _INDICE_SERRATURA:
+        if _INDICE['stato'] == 'in_corso':
+            return dict(ok=False, errore='QMD occupato: riprova al termine.')
+        with _MAPPA_SERRATURA:
+            if _MAPPA['stato'] == 'in_corso':
+                return dict(ok=False, errore='Mappa in costruzione: riprova al termine.')
+        return _attiva_indice(c.gettone)
+
+
+def _attiva_indice(gettone):
+    import secrets
+    import subprocess
+    avvio = _nucleo().avvio
+    try:
+        fine, (base, numero) = _consuma(gettone, 'indice')
+        qmd = avvio.trova_qmd(_casa())
+        if not qmd['ok']:
+            return dict(ok=False, errore='QMD non installato. Archivio conservato.')
+        wiki = base/'wiki'/'documenti'
+        if wiki.resolve(strict=True) != wiki or len(list(wiki.glob('*.md'))) != numero:
+            raise ValueError('Archivio modificato')
+        for i in range(numero):
+            doc = wiki/f'doc-{i+1:03}.md'
+            if doc.resolve(strict=True) != doc or not doc.is_file():
+                raise ValueError('Articolo non valido')
+        nome = 'brain-'+secrets.token_hex(6)
+        cmd = qmd['comando']+['collection','add',str(base),'--name',nome,'--mask','wiki/documenti/*.md']
+        opzioni = dict(env=avvio.ambiente_qmd(_api_nucleo()), cwd=_casa(),
+                       capture_output=True, timeout=90, check=True)
+        subprocess.run(cmd, **opzioni)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return dict(ok=False, errore='Attivazione non completata. Archivio conservato. '+type(e).__name__)
+
+    # La mappa può essere partita durante l'add. Compensare solo un add riuscito.
+    try:
+        esito = _salva_radice(str(base), nome)
+        if esito['ok']:
+            return dict(esito, collezione=nome)
+    except Exception:
+        esito = dict(ok=False, errore='Configurazione non salvata. Archivio conservato.')
+    try:
+        subprocess.run(qmd['comando'] + ['collection', 'remove', nome], **opzioni)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return dict(ok=False, errore=f'Attivazione fallita. Archivio conservato. Verifica manualmente la rimozione della collezione QMD {nome}.')
+    with _lock_import:
+        if fine > time.monotonic() and len(_importazioni) < 16:
+            _importazioni[gettone] = (fine, ('indice', base, numero))
+    return esito
 
 
 class Collezione(BaseModel):
@@ -343,8 +465,26 @@ def imposta_cartella(c: Cartella):
     valida, dettaglio = avvio.cartella_valida(c.cartella)
     if not valida:
         return {"ok": False, "errore": dettaglio}
-    percorso = _nucleo().config.scrivi({"cartella": dettaglio}, percorso=_file_configurazione())
-    _NUCLEO_API = None
+    radice = Path(dettaglio).resolve()
+    if (radice.name.casefold() in ('raw', 'wiki') and
+            all((radice.parent / n).is_dir() for n in ('raw', 'wiki'))):
+        return dict(ok=False, errore=f'Seleziona la cartella superiore / Choose parent: {radice.parent}')
+    return _salva_radice(dettaglio)
+
+
+def _salva_radice(dettaglio, collezione=None):
+    global _NUCLEO_API
+    with _PAGINA_SERRATURA, _MAPPA_SERRATURA:
+        if _MAPPA["stato"] == "in_corso":
+            return {"ok": False, "errore": "Mappa in costruzione: riprova al termine."}
+        # Compatibile anche con un gateway che conserva in memoria il vecchio writer TOML.
+        valori = {"cartella": Path(dettaglio).as_posix()}
+        if collezione:
+            valori["collezione"] = collezione
+        percorso = _nucleo().config.scrivi(valori, percorso=_file_configurazione())
+        _NUCLEO_API = None
+        _PAGINA.update(firma=None, html=None)
+        _MAPPA.update(stato="ferma", dati=None, errore=None, fatto=0, totale=0)
     return {"ok": True, "file": str(percorso), "cartella": dettaglio}
 
 
@@ -454,14 +594,18 @@ _RISCALDO = {"quando": 0.0, "principale": False}
 _RISCALDO_SERRATURA = threading.Lock()
 
 
-@lru_cache(maxsize=1)
 def _pagina_installata():
+    return _modulo_installato("pagina")
+
+
+@lru_cache(maxsize=2)
+def _modulo_installato(nome):
     """Una vista per montaggio: Hermes ricarica dashboard/ ma non i moduli condivisi in lib/.
     Non ricaricare in-place il modulo usato dagli strumenti o dalle richieste già in corso.
     """
     _nucleo()  # rende disponibile il pacchetto per gli import relativi
-    percorso = QUI.parent / "lib" / "costellazione_core" / "pagina.py"
-    spec = importlib.util.spec_from_file_location("costellazione_core._vista", percorso)
+    percorso = QUI.parent / "lib" / "costellazione_core" / (nome + ".py")
+    spec = importlib.util.spec_from_file_location("costellazione_core._" + nome, percorso)
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
@@ -475,7 +619,7 @@ def _pagina_html():
     api = _api_nucleo()
     note = nucleo.mappa.elenco_note(api.radice)
     firma = nucleo.mappa.firma_cartella(api.radice, note)
-    firma = (firma, (QUI / "pagina" / "costellazione-modello.html").stat().st_mtime_ns)
+    firma = (str(api.radice), firma, (QUI / "pagina" / "costellazione-modello.html").stat().st_mtime_ns)
     with _PAGINA_SERRATURA:
         if _PAGINA["firma"] == firma and _PAGINA["html"]:
             return _PAGINA["html"]
@@ -531,10 +675,11 @@ def pagina_riscalda():
         except Exception:
             pass
 
+    from contextvars import copy_context
     if principale:
-        threading.Thread(target=principale_filo, daemon=True).start()
+        threading.Thread(target=copy_context().run, args=(principale_filo,), daemon=True).start()
     if not recente:
-        threading.Thread(target=motore_filo, daemon=True).start()
+        threading.Thread(target=copy_context().run, args=(motore_filo,), daemon=True).start()
     return {"ok": True}
 
 

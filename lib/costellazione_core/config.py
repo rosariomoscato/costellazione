@@ -88,6 +88,7 @@ def carica(percorso=None):
 def scrivi(valori, percorso=None):
     """Scrive nel file le chiavi date (nomi leggibili: ``cartella``, ``collezione``...), conservando le altre
     righe e i commenti. Le stringhe fra virgolette, i numeri senza. Ritorna il percorso scritto."""
+    import json
     import re
 
     percorso = Path(percorso) if percorso else percorso_predefinito()
@@ -96,7 +97,7 @@ def scrivi(valori, percorso=None):
         if valore is None:
             continue
         linea = f"{chiave} = {int(valore)}" if isinstance(valore, int) or (isinstance(valore, str) and valore.isdigit()) \
-            else f'{chiave} = "{str(valore).replace(chr(34), "")}"'
+            else f'{chiave} = {json.dumps(str(valore), ensure_ascii=False)}'
         for i, r in enumerate(righe):
             if re.match(rf"\s*{re.escape(chiave)}\s*=", r):
                 righe[i] = linea

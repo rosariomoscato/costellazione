@@ -168,8 +168,10 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("ragionamento configurato: il costruttore di query non ne sa nulla", viste[1].get("reasoning_config") is None)
     viste.clear()
     api.cliente = ClienteHermes()
-    list(api.flusso_chat(MESSAGGI, 300))
-    controllo("senza ragionamento configurato non si chiede nulla a Hermes (vale la sua impostazione)",
+    from unittest.mock import patch
+    with patch.dict(sys.modules, {"hermes_cli.config": Oggetto(load_config=lambda: {})}):
+        list(api.flusso_chat(MESSAGGI, 300))
+    controllo("nessun livello configurato nel plugin o in Hermes: nessuno sforzo esplicito",
               viste[0].get("reasoning_config") is None)
 
     # 7) la riga ``ragionamento`` del file di configurazione arriva al cliente
