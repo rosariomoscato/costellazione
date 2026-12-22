@@ -80,6 +80,27 @@ with tempfile.TemporaryDirectory() as cartella:
     api = plugin_api._api_nucleo()
     controllo("riligato il nucleo, valgono anche le altre righe del file", api.opzione("SB_CHIEDI_PASSAGGI") == "4",
               f"| {api.opzione('SB_CHIEDI_PASSAGGI')!r}")
+    # Il gateway può rimontare la dashboard lasciando in memoria il vecchio nucleo.
+    from unittest.mock import patch
+    with patch.object(plugin_api._nucleo().pagina, 'ADATTATORE', '<!-- vecchia revisione -->'):
+        risultato = plugin_api.pagina_integra()
+        html = risultato.get('html', '')
+        controllo('rimontaggio: modello e adattatore della versione installata',
+                  risultato.get('ok') and '__COSTELLAZIONE_TRASPORTO__' in html
+                  and 'micro-costellazione' in html and 'vecchia revisione' not in html)
+    # Il gateway calcola l'impronta del plugin solo dai .py: la firma della pagina comprende anche
+    # la data del modello, cosi' un modello aggiornato si riflette senza riavvio.
+    firma_prima = plugin_api._PAGINA["firma"]
+    modello = plugin_api.QUI / "pagina" / "costellazione-modello.html"
+    stato = modello.stat()
+    vecchio = stato.st_mtime_ns
+    try:
+        os.utime(modello, ns=(vecchio, vecchio + 1000000))
+        plugin_api._pagina_html()
+        controllo("la firma della pagina cambia quando cambia la data del modello",
+                  plugin_api._PAGINA["firma"] != firma_prima, f"| {firma_prima!r} -> {plugin_api._PAGINA['firma']!r}")
+    finally:
+        os.utime(modello, ns=(stato.st_atime_ns, vecchio))
     i = plugin_api._impostazioni()
     controllo("anche il pannello di configurazione mostra la preferenza", i.get("ok") and i.get("ragionamento") == "",
               f"| {i.get('ragionamento')!r}")

@@ -8,8 +8,7 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 > **Stato: in sviluppo, Fase 3 (dal 21 dicembre 2026).** Installabile da GitHub, collaudata dall'autore sulla
 > propria installazione: costellazione, ricerca, chat con citazioni e strumenti per l'agente funzionano.
-> Nell'app Desktop c'è la pagina dello stato del Second Brain (primo incremento, provato il 21 dicembre 2026);
-> mappa, ricerca e chat sul Desktop arrivano con i prossimi incrementi.
+> Nell'app Desktop c'è la pagina completa (vista grande e stato del Second Brain), provata il 22 dicembre 2026; restano da provare nell'app reale palette, italiano e ricerca con il mouse.
 > Il registro aggiornato è in [`STATO.md`](STATO.md).
 
 ![La costellazione: le note come stelle, i legami come linee](docs/costellazione.png)
@@ -53,8 +52,19 @@ Poi nella dashboard di Hermes: la scheda **Costellazione**, nella barra laterale
 
 Nell'app Desktop (provata con 1.0.8): **Agents → Hermes → Plugins**, con il backend `costellazione` acceso
 portare On anche l'interruttore separato **Costellazione** in fondo alla pagina. Compare la voce
-**Costellazione** nella barra laterale: apre la pagina dello stato del Second Brain (cartella, configurazione,
-motore), che si aggiorna con **Refresh**.
+**Costellazione** nella barra laterale: apre una pagina con due schede, **Costellazione** (la stessa pagina
+grande della dashboard, incorporata: mappa, ricerca, comandi e chat) e **Status** / **Stato** (la diagnosi del
+Second Brain, con aggiornamento su richiesta).
+
+Due cose da sapere sulla chat in Desktop. La risposta **arriva in un blocco unico**, perché il trasporto
+dell'app non trasporta un flusso a pezzi: la riga di attesa dice "preparo la risposta… N s" fino all'arrivo
+della risposta, mentre nel web dice "cerco i passaggi… N s" e poi "scrivo la risposta… N s". Durante l'attesa,
+accanto al conteggio, una **micro-costellazione** (tre stelle e due legami, bagliore in sequenza, solo CSS) si
+ferma quando arriva il primo testo o l'esito, e resta ferma con l'impostazione di sistema "Riduci animazioni".
+
+Limiti dichiarati: il download dei file non è disponibile in Desktop (messaggio "Apri la dashboard web per
+scaricare il file"); palette e italiano sono verificati solo con test simulati; la ricerca dalla finestra
+Desktop non è ancora stata provata con il mouse.
 
 ## Configurazione
 

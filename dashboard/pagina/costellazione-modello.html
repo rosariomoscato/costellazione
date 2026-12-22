@@ -171,6 +171,16 @@
   #chat-domanda::placeholder { color: #5d6684; }
   #chat-domanda:focus { border-color: #7aa2f7; box-shadow: 0 0 0 3px rgba(122,162,247,0.18); }
   #chat #chat-invia { flex: none; padding: 0 14px; }
+  #micro-costellazione { width: 40px; height: 15px; vertical-align: middle; margin-right: 7px; overflow: visible; }
+  #micro-costellazione[hidden] { display: none; }
+  #micro-costellazione .astro { fill: var(--testo); animation: bagliore 1.8s ease-in-out infinite; animation-fill-mode: backwards; }
+  #micro-costellazione .astro:nth-of-type(2) { animation-delay: .32s; }
+  #micro-costellazione .astro:nth-of-type(3) { animation-delay: .64s; }
+  @keyframes bagliore {
+    0%, 60%, 100% { opacity: .48; }
+    28% { opacity: 1; filter: drop-shadow(0 0 2px var(--testo)); }
+  }
+  @media (prefers-reduced-motion: reduce) { #micro-costellazione .astro { animation: none; } }
   #chat-nota { color: #7f8aa8; font-size: 11.5px; margin: 8px 2px 0; min-height: 15px; }
   #chat-risposta { margin: 10px 0 0; white-space: pre-wrap; overflow-y: auto; max-height: 46vh; color: #e6eaf7;
     scrollbar-width: thin; scrollbar-color: #3a3a55 transparent; }
@@ -234,7 +244,13 @@
     <input id="chat-domanda" type="text" maxlength="300" placeholder="Che cosa vuoi sapere? Rispondo solo con gli articoli della knowledge base" enterkeyhint="send">
     <button id="chat-invia" class="b acceso" type="submit">Chiedi</button>
   </form>
-  <div id="chat-nota"></div>
+  <div id="chat-nota"><svg id="micro-costellazione" hidden aria-hidden="true" viewBox="0 0 40 15">
+    <polyline points="4,10 19,4 36,9" fill="none" stroke="var(--tenue)" opacity=".65"/>
+    <g fill="var(--testo)">
+      <path class="astro" transform="translate(4 10)" d="M0 -4 1 -1 4 0 1 1 0 4 -1 1 -4 0 -1 -1Z"/>
+      <path class="astro" transform="translate(19 4)" d="M0 -4 1 -1 4 0 1 1 0 4 -1 1 -4 0 -1 -1Z"/>
+      <path class="astro" transform="translate(36 9)" d="M0 -4 1 -1 4 0 1 1 0 4 -1 1 -4 0 -1 -1Z"/>
+    </g></svg><span id="chat-tempo"></span></div>
   <div id="chat-risposta" aria-live="polite"></div>
   <div id="chat-citazioni"></div>
 </section>
@@ -957,9 +973,13 @@ const DATI = @@DATI@@;
   // ---------- chat: domanda libera, risposta in streaming, citazioni cliccabili ----------
   var chatVelo = document.getElementById('chat-velo'), chat = document.getElementById('chat'),
       chatIn = document.getElementById('chat-domanda'), chatOut = document.getElementById('chat-risposta'),
-      chatCita = document.getElementById('chat-citazioni'), chatNota = document.getElementById('chat-nota'),
+      chatCita = document.getElementById('chat-citazioni'), chatNota = document.getElementById('chat-tempo'),
       chatForma = document.getElementById('chat-forma'), chatFlusso = null;
 
+  function segnalaAttesa(attiva) {
+    document.getElementById('micro-costellazione').toggleAttribute('hidden', !attiva);
+    if (!attiva) chatNota.textContent = '';
+  }
   function chatApri() {
     chatVelo.classList.add('aperta'); chatVelo.setAttribute('aria-hidden', 'false');
     if (!chatIn.value && cerca.value.trim().length > 2) chatIn.value = cerca.value.trim();
@@ -970,7 +990,7 @@ const DATI = @@DATI@@;
   }
   function chatChiudi() {
     chatVelo.classList.remove('aperta'); chatVelo.setAttribute('aria-hidden', 'true');
-    if (chatFlusso) { chatFlusso.abort(); chatFlusso = null; }
+    if (chatFlusso) { chatFlusso.abort(); chatFlusso = null; segnalaAttesa(false); }
   }
   document.getElementById('b-chiedi').addEventListener('click', chatApri);
   document.getElementById('chat-chiudi').addEventListener('click', chatChiudi);
@@ -989,6 +1009,7 @@ const DATI = @@DATI@@;
     });
     if (!dati.length) return;
     var j; try { j = JSON.parse(dati.join('\n')); } catch (e) { return; }
+    if (['pezzo', 'senza_contesto', 'errore', 'fine'].includes(ev)) segnalaAttesa(false);
     if (ev === 'passaggi') {
       chatCita.innerHTML = '';
       (j.citazioni || []).forEach(function (c) {
@@ -1023,10 +1044,12 @@ const DATI = @@DATI@@;
     if (chatFlusso) chatFlusso.abort();
     chatFlusso = new AbortController();
     var ctrl = chatFlusso, inizio = Date.now();
-    chatOut.textContent = ''; chatCita.innerHTML = ''; chatNota.textContent = 'cerco i passaggi…';
+    segnalaAttesa(true);
+    var fase = window.__COST_BLOCCO ? 'preparo la risposta…' : 'cerco i passaggi…';
+    chatOut.textContent = ''; chatCita.innerHTML = ''; chatNota.textContent = fase;
     var attesa = setInterval(function () {
       if (ctrl !== chatFlusso) { clearInterval(attesa); return; }
-      chatNota.textContent = 'cerco i passaggi… ' + Math.round((Date.now() - inizio) / 1000) + ' s';
+      chatNota.textContent = fase + ' ' + Math.round((Date.now() - inizio) / 1000) + ' s';
     }, 400);
     fetch('../api/chiedi', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ domanda: q }), signal: ctrl.signal })
@@ -1038,7 +1061,14 @@ const DATI = @@DATI@@;
         var lettore = r.body.getReader(), dec = new TextDecoder(), resto = '';
         function leggi() {
           return lettore.read().then(function (x) {
-            if (x.done) { clearInterval(attesa); if (chatFlusso === ctrl) chatFlusso = null; return; }
+            if (ctrl !== chatFlusso || x.done) {
+              clearInterval(attesa);
+              if (ctrl === chatFlusso) {
+                chatFlusso = null;
+                if (!document.getElementById('micro-costellazione').hasAttribute('hidden')) segnalaAttesa(false);
+              }
+              return;
+            }
             resto += dec.decode(x.value, { stream: true });
             var parti = resto.split('\n\n'); resto = parti.pop();
             parti.forEach(gestisciEvento);
@@ -1049,8 +1079,9 @@ const DATI = @@DATI@@;
       })
       .catch(function (e) {
         clearInterval(attesa);
+        if (ctrl !== chatFlusso) return;
+        chatFlusso = null; segnalaAttesa(false);
         if (e.name === 'AbortError') return;
-        chatNota.textContent = '';
         chatOut.textContent += (chatOut.textContent ? '\n\n' : '') + 'Non riesco a rispondere: ' + e.message;
       });
   }

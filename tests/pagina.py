@@ -108,12 +108,23 @@ with tempfile.TemporaryDirectory() as cartella:
     # ----- l'HTML -----
     modello = (QUI.parent / "dashboard" / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
     pagina = nucleo.pagina.html(modello, d)
+    controllo("Desktop: attesa senza fasi fittizie, errore di apertura gestito",
+              "window.__COST_BLOCCO =" in pagina and "preparo la risposta…" in pagina
+              and "Apri la dashboard web" in pagina)
+    controllo("attesa: tre stelle, legami, riduzione movimento e stop al primo testo",
+              'id="micro-costellazione"' in pagina and pagina.count('class="astro"') == 3
+              and 'aria-hidden="true"' in pagina and 'animation: bagliore' in pagina
+              and 'prefers-reduced-motion: reduce) { #micro-costellazione' in pagina
+              and "segnalaAttesa(true)" in pagina and "segnalaAttesa(false)" in pagina)
     m = re.search(r"const DATI = (\{.*?\});\s*\n", pagina, re.S)
     iniettato = json.loads(m.group(1)) if m else {}
     controllo("html: i dati sono JSON valido dentro la pagina, e il segnaposto e' sparito",
               len(iniettato.get("nodi", [])) == 3 and "@@DATI@@" not in pagina)
     controllo("html: l'adattatore delle chiamate sta in testa, prima dello script della pagina",
               pagina.index("authedFetch") < pagina.index("const DATI = {") and pagina.index("authedFetch") < pagina.index("</head>"))
+    controllo("html: l'adattatore parla anche col bridge di Hermes Desktop (ctx.rest), prima della dashboard",
+              "__COSTELLAZIONE_TRASPORTO__" in nucleo.pagina.ADATTATORE and "__HERMES_PLUGIN_SDK__" in nucleo.pagina.ADATTATORE
+              and pagina.index("__COSTELLAZIONE_TRASPORTO__") < pagina.index("__HERMES_PLUGIN_SDK__"))
     controllo("html: le quattro chiamate della pagina sono tutte deviate",
               all(x in pagina for x in ["/api/stato", "/api/riscalda", "/api/cerca", "/api/chiedi", "/api/plugins/costellazione/pagina"]))
     controllo("html: il titolo non parla piu' del second brain personale", "<title>Costellazione</title>" in pagina

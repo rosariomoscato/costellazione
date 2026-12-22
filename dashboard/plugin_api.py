@@ -12,6 +12,8 @@ questo file viene caricato per percorso e non puo' importare relativamente da l�
 from __future__ import annotations
 
 import json
+import importlib.util
+from functools import lru_cache
 import os
 import sys
 import threading
@@ -452,18 +454,34 @@ _RISCALDO = {"quando": 0.0, "principale": False}
 _RISCALDO_SERRATURA = threading.Lock()
 
 
+@lru_cache(maxsize=1)
+def _pagina_installata():
+    """Una vista per montaggio: Hermes ricarica dashboard/ ma non i moduli condivisi in lib/.
+    Non ricaricare in-place il modulo usato dagli strumenti o dalle richieste già in corso.
+    """
+    _nucleo()  # rende disponibile il pacchetto per gli import relativi
+    percorso = QUI.parent / "lib" / "costellazione_core" / "pagina.py"
+    spec = importlib.util.spec_from_file_location("costellazione_core._vista", percorso)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
 def _pagina_html():
     """Il modello (``dashboard/pagina/costellazione-modello.html``) con i dati della cartella configurata.
-    Si ricostruisce solo quando cambiano numero o data delle note (la stessa firma della mappa)."""
+    Si ricostruisce solo quando cambiano numero o data delle note (la stessa firma della mappa).
+    La firma comprende anche la data di modifica del modello, cosi' un modello aggiornato si riflette senza riavvio del gateway."""
     nucleo = _nucleo()
     api = _api_nucleo()
     note = nucleo.mappa.elenco_note(api.radice)
     firma = nucleo.mappa.firma_cartella(api.radice, note)
+    firma = (firma, (QUI / "pagina" / "costellazione-modello.html").stat().st_mtime_ns)
     with _PAGINA_SERRATURA:
         if _PAGINA["firma"] == firma and _PAGINA["html"]:
             return _PAGINA["html"]
     modello = (QUI / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
-    testo = nucleo.pagina.html(modello, nucleo.pagina.dati(api, api.radice))
+    vista = _pagina_installata()
+    testo = vista.html(modello, vista.dati(api, api.radice))
     with _PAGINA_SERRATURA:
         _PAGINA.update(firma=firma, html=testo)
     return testo
@@ -545,10 +563,50 @@ def pagina_cerca(r: Ricerca):
     return esito
 
 
+def _pagina_eventi(d: Domanda):
+    """Il flusso della chat per la pagina: lo stesso per il flusso SSE (``/pagina/chiedi``) e per la lista
+    (``/pagina/domanda``). Recupero, modello e cornice sono quelli di ``pagina.eventi_chat``."""
+    api = _api_nucleo()
+    massetto = int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900)
+    return _pagina_installata().eventi_chat(api, d.domanda, massetto)
+
+
 @router.post("/pagina/chiedi")
 def pagina_chiedi(d: Domanda):
     """La chat come flusso di eventi (passaggi, pezzo…, fine), nel formato che legge la pagina."""
-    api = _api_nucleo()
-    massetto = int(api.opzione("SB_CHIEDI_MAX_TOKEN") or 900)
-    return StreamingResponse(_nucleo().pagina.eventi_chat(api, d.domanda, massetto), media_type="text/event-stream",
+    return StreamingResponse(_pagina_eventi(d), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def _evento_dict(blocco):
+    """Da un blocco del flusso (``event: tipo`` + ``data: JSON``, vedi ``pagina.cornice``) a ``{"tipo": ..., campi}``."""
+    testa, _, resto = blocco.partition("\n")
+    dato = resto.strip()
+    try:
+        campi = json.loads(dato[5:].strip()) if dato.startswith("data:") else {}
+    except ValueError:
+        campi = {"errore": dato}
+    evento = {"tipo": testa.removeprefix("event:").strip()}
+    evento.update(campi if isinstance(campi, dict) else {"dato": campi})
+    return evento
+
+
+@router.post("/pagina/domanda")
+def pagina_domanda(d: Domanda):
+    """La stessa chat di ``/pagina/chiedi`` in un colpo solo, per l'app Desktop: ``ctx.rest`` bufferizza e non
+    legge un flusso a pezzi, quindi gli eventi arrivano in una lista (``{"tipo": ..., ...campi}``), nell'ordine
+    in cui sarebbero arrivati; il bridge del plugin li ricornifica in un unico blocco SSE per la pagina."""
+    try:
+        return {"ok": True, "eventi": [_evento_dict(blocco) for blocco in _pagina_eventi(d)]}
+    except Exception as e:  # mai un traceback verso il browser
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
+@router.get("/pagina/integra")
+def pagina_integra():
+    """La pagina grande gia' pronta (lo stesso HTML di ``/pagina``) in JSON, per l'app Desktop: ``ctx.rest``
+    restituisce JSON, non HTML, e il plugin la monta in un iframe ``srcdoc`` come fa la scheda web."""
+    try:
+        return {"ok": True, "html": _pagina_html()}
+    except Exception as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}

@@ -266,10 +266,12 @@ ADATTATORE = """<style>
 }
 </style><script>
 /* Costellazione, plugin di Hermes: dentro la scheda le quattro chiamate della pagina vanno al backend del plugin,
-   firmate con la sessione della dashboard. Aperta fuori dalla dashboard, questo script non fa nulla. */
+   firmate con la sessione della dashboard; nell'app Desktop passano dal bridge del plugin (window.parent.__COSTELLAZIONE_TRASPORTO__,
+   che parla con ctx.rest e restituisce la chat come un unico blocco di eventi). Aperta fuori da entrambi, questo script non fa nulla. */
 (function () {
-  var SDK = window.parent && window.parent.__HERMES_PLUGIN_SDK__;
+  var SDK = (window.parent && window.parent.__COSTELLAZIONE_TRASPORTO__) || (window.parent && window.parent.__HERMES_PLUGIN_SDK__);
   if (!SDK || !SDK.authedFetch || window.parent === window) return;
+  window.__COST_BLOCCO = SDK === window.parent.__COSTELLAZIONE_TRASPORTO__;
   var BASE = "/api/plugins/costellazione/pagina";
   var FILE = BASE + "/file?percorso=";
   window.fetch = function (url, opzioni) {
@@ -299,7 +301,10 @@ ADATTATORE = """<style>
     var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
     if (!a || (a.getAttribute("href") || "").indexOf(FILE) !== 0) return;
     ev.preventDefault();
-    scarica(a.getAttribute("href")).then(function (b) { window.open(URL.createObjectURL(b), "_blank"); });
+    scarica(a.getAttribute("href")).then(function (b) { window.open(URL.createObjectURL(b), "_blank"); })
+      .catch(function () {
+        a.textContent = window.__COST_BLOCCO ? "Apri la dashboard web per scaricare il file" : "File non disponibile. Riprova";
+      });
   }, true);
   // Senza fonti la voce "Fonti in raw 0" della legenda non dice nulla: la si toglie.
   // Appena aperta, scalda il motore (prima chiamata di un processo nuovo: trenta secondi e piu'), come fa la pagina
@@ -352,7 +357,7 @@ SOSTITUZIONI = [
      "parti.forEach(function (b) { if (b.indexOf('event: passaggi') === 0 || b.indexOf('event: attesa') === 0) "
      "clearInterval(attesa); gestisciEvento(b); });"),
     ("} else if (ev === 'errore') {",   # mentre il modello scrive: il tempo trascorso invece di una riga ferma
-     "} else if (ev === 'attesa') { chatNota.textContent = 'scrivo la risposta… ' + j.s + ' s'; } else if (ev === 'errore') {"),
+     "} else if (ev === 'attesa') { if (!chatOut.textContent) chatNota.textContent = 'scrivo la risposta… ' + j.s + ' s'; } else if (ev === 'errore') {"),
     ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
     ('alt="anteprima del documento">', 'alt="anteprima del documento" onerror="window.__COST_IMMAGINE(this)">'),
 ]

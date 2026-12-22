@@ -1,4 +1,4 @@
-// Costellazione — metà desktop per Hermes Desktop (Fase 3, primo incremento).
+// Costellazione — metà desktop per Hermes Desktop (Fase 3: primo e secondo incremento).
 //
 // Un plugin disco è un file ESM che l'app carica **non compilato** e che esporta un
 // `HermesPlugin` (guida: developer-guide/desktop-plugin-sdk.md). Niente JSX: l'albero si
@@ -9,21 +9,24 @@
 // Che cosa c'è:
 // - un comando nella palette (⌘K) e una voce nella barra laterale che aprono `/costellazione`
 //   (lo stesso percorso della scheda nella dashboard web: dashboard/manifest.json);
-// - la pagina `/costellazione`: lo stato **reale** del Second Brain, letto con `ctx.rest('/stato')`,
-//   cioè GET /api/plugins/costellazione/stato (la rotta sta in dashboard/plugin_api.py).
-//   `ctx.rest` è la porta dell'SDK autenticata dall'app e limitata al namespace del plugin:
-//   qui non arrivano token né segreti, e non c'è nessuna chiamata di rete diretta;
-// - l'aggiornamento è **su richiesta** (bottone), con l'ora dell'ultima lettura: niente polling;
-// - gli errori si vedono in pagina (trasporto assente, backend che rifiuta, `ok: false`,
-//   risposta fuori formato) con "Riprova";
-// - pulizia: lo stato vive in un atomo del plugin e si azzera in `ctx.onDispose`; una lettura
-//   tardiva (arrivata dopo il dispose, o superata da una più recente) non si applica; le voci
-//   con testo fisso (palette, pagina, barra) si registrano di nuovo al cambio di lingua;
-// - testi in italiano e inglese con `ctx.i18n.register`, letti da `usePluginI18n` (in React)
-//   e `ctx.i18n.t` (fuori da React). Le chiavi sono percorsi a punti dentro l'albero dei testi.
+// - la pagina `/costellazione`, con due tab in testa:
+//   - **Costellazione** (predefinita): la pagina grande del second brain — la stessa che la scheda web
+//     incorpora — letta UNA volta per attivazione da `GET /api/plugins/costellazione/pagina/integra` con
+//     `ctx.rest` e montata in un iframe `srcdoc` (stessa origine, sandbox). Le chiamate della pagina
+//     passano dal bridge `window.__COSTELLAZIONE_TRASPORTO__` che l'ADATTATORE della pagina cerca in
+//     `window.parent`: ogni chiamata diventa un `ctx.rest` (l'app autentica, niente token né segreti qui,
+//     niente rete diretta). In Desktop `ctx.rest` bufferizza e non legge un flusso a pezzi: la chat arriva
+//     tutta insieme da `/pagina/domanda` e il bridge la ricornifica in un UNICO blocco SSE con un
+//     `body.getReader()` che la consegna in una lettura sola, come farebbe il flusso vero;
+//   - **Stato**: lo stato reale del Second Brain letto da `ctx.rest('/stato')`, aggiornamento su richiesta;
+// - errori in pagina (trasporto assente, backend che rifiuta, `ok: false`, risposta fuori formato) con
+//   "Riprova"; testi in italiano e inglese con `ctx.i18n.register` (chiavi come percorso a punti);
+// - pulizia: lo stato vive in atomi del plugin e si azzera in `ctx.onDispose`, che toglie anche il bridge;
+//   una lettura tardiva (dopo il dispose, o superata da una più recente) non si applica; le voci con testo
+//   fisso (palette, pagina, barra) si registrano di nuovo al cambio di lingua.
 //
-// Fuori da questo incremento (Fase 3): la mappa e la chat nella pagina, la spia nella barra
-// di stato, il selettore della cartella.
+// Fuori da questo incremento (Fase 3): spia di stato nella barra di stato, selettore della cartella.
+// Limite noto: i file delle note (`/pagina/file`) in Desktop non si scaricano dal bridge (risposta 501).
 
 import {
   Button, ErrorState, ListRow, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, StatusDot,
@@ -34,9 +37,19 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 
 const ID = 'costellazione'
 const PERCORSO = '/costellazione'
-const ROTTA_STATO = '/stato'          // relativo al namespace: ctx.rest lo porta su /api/plugins/costellazione/stato
-const TIMEOUT_LETTURA_MS = 15000
+const NAMESPACE = '/api/plugins/costellazione'   // ciò che ctx.rest antepone ai percorsi relativi
+const ROTTA_STATO = '/stato'
+const ROTTA_PAGINA = '/pagina/integra'
+const ROTTA_DOMANDA = '/pagina/domanda'
+const TIMEOUT_LETTURA_MS = 15000                 // lo stato: leggero
+const TIMEOUT_PAGINA_MS = 60000                   // la pagina grande si costruisce al primo colpo (una ricerca per nota)
+const TIMEOUT_DOMANDA_MS = 180000                 // la chat: recupero più la scrittura del modello
+const TIMEOUT_BRIDGE_MS = 60000                   // le altre chiamate della pagina (stato, riscaldamento, ricerca, preferenze)
+const SANDBOX_PAGINA = 'allow-scripts allow-same-origin allow-forms allow-popups'
+const BRIDGE = '__COSTELLAZIONE_TRASPORTO__'     // il nome che l'ADATTATORE della pagina cerca in window.parent
 const PAROLE_CHIAVE = ['costellazione', 'constellation', 'second brain', 'stato', 'state', 'status', 'note', 'notes']
+const TAB_COSTELLAZIONE = 'costellazione'
+const TAB_STATO = 'stato'
 
 const TESTI = {
   it: {
@@ -44,7 +57,8 @@ const TESTI = {
     palette: { apri: 'Costellazione: apri la pagina' },
     pagina: {
       titolo: 'Costellazione',
-      sottotitolo: 'Stato del Second Brain, letto dal backend del plugin.',
+      sottotitolo: 'La costellazione delle tue note e lo stato del Second Brain, dal backend del plugin.',
+      tabs: { costellazione: 'Costellazione', stato: 'Stato' },
       carico: 'Leggo lo stato…',
       aggiorna: 'Aggiorna',
       riprova: 'Riprova',
@@ -56,6 +70,13 @@ const TESTI = {
         nonValida: 'Il backend ha risposto in un formato non previsto.',
         generico: 'Il backend del plugin non ha risposto'
       }
+    },
+    mappa: {
+      carico: 'Preparo la costellazione…',
+      ricarica: 'Ricarica',
+      cornice: 'La costellazione delle tue note',
+      nonDisponibile: 'Il backend non ha restituito la pagina.',
+      errore: { titolo: 'Non riesco a preparare la costellazione' }
     },
     riga: {
       versione: 'Versione',
@@ -79,7 +100,8 @@ const TESTI = {
     palette: { apri: 'Costellazione: open the page' },
     pagina: {
       titolo: 'Costellazione',
-      sottotitolo: 'Second Brain status, read from the plugin backend.',
+      sottotitolo: 'The constellation of your notes and the Second Brain status, from the plugin backend.',
+      tabs: { costellazione: 'Costellazione', stato: 'Status' },
       carico: 'Reading the status…',
       aggiorna: 'Refresh',
       riprova: 'Retry',
@@ -91,6 +113,13 @@ const TESTI = {
         nonValida: 'The backend answered in an unexpected format.',
         generico: 'The plugin backend did not answer'
       }
+    },
+    mappa: {
+      carico: 'Preparing the constellation…',
+      ricarica: 'Reload',
+      cornice: 'The constellation of your notes',
+      nonDisponibile: 'The backend did not return the page.',
+      errore: { titolo: 'Cannot prepare the constellation' }
     },
     riga: {
       versione: 'Version',
@@ -111,10 +140,14 @@ const TESTI = {
   }
 }
 
-// Lo stato della pagina: del plugin, non del componente. `vuota` -> `carico` -> `pronta` | `errore`.
+// Lo stato delle due viste: del plugin, non dei componenti. `vuota` -> `carico` -> `pronta` | `errore`.
 const INIZIALE = () => ({ stato: 'vuota', dati: null, errore: null, quando: 0 })
-const $vista = atom(INIZIALE())
-let lettura = 0   // numero della lettura più recente: una risposta più vecchia non si applica
+const INIZIALE_MAPPA = () => ({ stato: 'vuota', html: null, errore: null })
+const $vista = atom(INIZIALE())      // la tab Stato
+const $mappa = atom(INIZIALE_MAPPA())  // la tab Costellazione
+const $tab = atom(TAB_COSTELLAZIONE)
+let lettura = 0          // numero della lettura dello stato più recente: una risposta più vecchia non si applica
+let letturaPagina = 0    // idem per la pagina grande
 
 const traduttore = ctx => (chiave, ...args) => {
   const i18n = ctx.i18n
@@ -142,7 +175,7 @@ function valuta(risposta, t) {
 }
 
 // Legge lo stato con la porta dell'SDK. Chi la chiama non aspetta nulla: il risultato arriva
-// nell'atomo, e solo se questa è ancora la lettura più recente (after dispose, o dopo una
+// nell'atomo, e solo se questa è ancora la lettura più recente (dopo il dispose, o dopo una
 // lettura più recente, una risposta tardiva si scarta).
 async function leggiStato(ctx) {
   const t = traduttore(ctx)
@@ -155,6 +188,95 @@ async function leggiStato(ctx) {
     if (nr === lettura) $vista.set(valuta(risposta, t))
   } catch (e) {
     fallisci(`${t('pagina.errore.generico')} (${motivo(e)})`)
+  }
+}
+
+// La pagina grande: una lettura per attivazione (o su "Ricarica" / "Riprova"); l'HTML resta nell'atomo
+// finché il plugin vive, così cambiare tab non ricostruisce la costellazione.
+async function leggiPagina(ctx) {
+  const t = traduttore(ctx)
+  const nr = ++letturaPagina
+  const fallisci = errore => { if (nr === letturaPagina) $mappa.set({ stato: 'errore', html: null, errore }) }
+  if (typeof ctx.rest !== 'function') return fallisci(t('pagina.errore.trasporto'))
+  $mappa.set({ ...$mappa.get(), stato: 'carico', errore: null })
+  try {
+    const risposta = await ctx.rest(ROTTA_PAGINA, { timeoutMs: TIMEOUT_PAGINA_MS })
+    if (nr !== letturaPagina) return
+    if (!risposta || typeof risposta !== 'object' || Array.isArray(risposta)) return fallisci(t('pagina.errore.nonValida'))
+    if (risposta.ok !== true) {
+      const perche = motivo(risposta)
+      return fallisci(perche ? `${t('pagina.errore.backend')} (${perche})` : t('pagina.errore.backend'))
+    }
+    if (typeof risposta.html !== 'string' || !risposta.html) return fallisci(t('mappa.nonDisponibile'))
+    $mappa.set({ stato: 'pronta', html: risposta.html, errore: null })
+  } catch (e) {
+    fallisci(`${t('pagina.errore.generico')} (${motivo(e)})`)
+  }
+}
+
+// Il bridge della pagina grande: l'ADATTATORE (lib/costellazione_core/pagina.py) lo cerca in window.parent
+// e lo usa al posto di fetch, con lo stesso contratto (url, {method, headers, body, signal} -> Response).
+// Ogni chiamata diventa un ctx.rest: percorso relativo al namespace, corpo JSON sciolto, timeout per tipo.
+// Risponde sempre (mai una rejection): se ctx.rest manca o lancia, una Response non ok con l'errore in json().
+// In Desktop `ctx.rest` bufferizza: per la chat gli eventi arrivano tutti insieme da /pagina/domanda e qui
+// si ricornificano in un unico blocco SSE, consegnato da body.getReader() in una lettura sola e poi done.
+function creaBridge(ctx) {
+  const risposta = (status, dati, testo) => {
+    const corpo = testo ?? (dati === undefined ? '' : JSON.stringify(dati))
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => dati ?? JSON.parse(corpo),
+      text: async () => corpo,
+      blob: async () => new Blob([corpo], { type: 'application/json' }),
+      body: null
+    }
+  }
+  const fallimento = (status, errore) => risposta(status, { ok: false, errore })
+  const corniceSSE = eventi => eventi.map(e => {
+    const { tipo, ...campi } = e && typeof e === 'object' ? e : {}
+    return `event: ${tipo ?? 'messaggio'}\ndata: ${JSON.stringify(campi)}\n\n`
+  }).join('')
+
+  return async function authedFetch(url, opzioni) {
+    const u = String(url)
+    if (!u.startsWith(NAMESPACE)) return fallimento(404, `chiamata non prevista: ${u}`)
+    const percorso = u.slice(NAMESPACE.length).split('?')[0]
+    const metodo = String((opzioni && opzioni.method) || 'GET').toUpperCase()
+    let corpo = opzioni && opzioni.body
+    if (typeof corpo === 'string') {
+      try {
+        corpo = JSON.parse(corpo)
+      } catch {
+        // non è JSON: passa tale quale, lo stesso farebbe la dashboard
+      }
+    }
+    if (percorso.indexOf('/pagina/file') === 0) return fallimento(501, 'In Hermes Desktop i file delle note non si aprono da qui')
+    if (typeof ctx.rest !== 'function') return fallimento(500, 'ctx.rest non è disponibile in questa versione di Hermes Desktop')
+    const opzioniRest = { method: metodo }
+    if (corpo !== undefined && corpo !== null) opzioniRest.body = corpo
+    try {
+      if (percorso === '/pagina/chiedi') {
+        const dati = await ctx.rest(ROTTA_DOMANDA, { ...opzioniRest, body: { domanda: (corpo && corpo.domanda) || '' }, timeoutMs: TIMEOUT_DOMANDA_MS })
+        // Come nel flusso vero, che non "fallisce" mai: un backend che dice ok:false diventa l'evento errore.
+        const eventi = dati && dati.ok === false ? [{ tipo: 'errore', errore: dati.errore }] : (dati && Array.isArray(dati.eventi) ? dati.eventi : [])
+        const testo = corniceSSE(eventi)
+        const r = risposta(200, dati, testo)
+        let consegnato = false
+        r.body = {
+          getReader: () => ({
+            read: async () => (consegnato ? { value: undefined, done: true } : (consegnato = true, { value: new TextEncoder().encode(testo), done: false })),
+            releaseLock: () => {},
+            cancel: async () => {}
+          })
+        }
+        return r
+      }
+      const dati = await ctx.rest(percorso, { ...opzioniRest, timeoutMs: TIMEOUT_BRIDGE_MS })
+      return risposta(200, dati)   // lo stesso status della dashboard: l'esito sta nel payload (ok, errore)
+    } catch (e) {
+      return fallimento(500, motivo(e) || 'errore sconosciuto')
+    }
   }
 }
 
@@ -194,35 +316,117 @@ function righe(dati, t) {
   ].filter(Boolean)
 }
 
-function Pagina({ ctx }) {
+// L'errore condiviso dalle due viste: stesso pannello, stesso "Riprova".
+function pannelloErrore(titolo, descrizione, t, leggi) {
+  return jsx('div', {
+    className: 'flex flex-1 items-center justify-center',
+    children: jsx(ErrorState, {
+      title: titolo,
+      description: descrizione,
+      children: jsx(Button, { variant: 'outline', size: 'sm', onClick: leggi, children: t('pagina.riprova') })
+    })
+  })
+}
+
+function VistaStato({ ctx }) {
   const t = usePluginI18n(ID)
   const vista = useValue($vista)
   const inCorso = vista.stato === 'carico'
   const dati = vista.stato === 'errore' ? null : vista.dati
 
-  // All'apertura legge lo stato; niente da smontare qui: lo stato è del plugin (ctx.onDispose).
+  // All'apertura della tab legge lo stato; niente da smontare qui: lo stato è del plugin (ctx.onDispose).
   useEffect(() => {
     void leggiStato(ctx)
   }, [ctx])
 
-  const spia = vista.stato === 'pronta' ? 'good' : vista.stato === 'errore' ? 'bad' : 'muted'
   const leggi = () => { void leggiStato(ctx) }
 
   let corpo
   if (vista.stato === 'errore') {
-    corpo = jsx('div', {
-      className: 'flex flex-1 items-center justify-center',
-      children: jsx(ErrorState, {
-        title: t('pagina.errore.titolo'),
-        description: vista.errore,
-        children: jsx(Button, { variant: 'outline', size: 'sm', onClick: leggi, children: t('pagina.riprova') })
-      })
-    })
+    corpo = pannelloErrore(t('pagina.errore.titolo'), vista.errore, t, leggi)
   } else if (dati) {
     corpo = jsxs('div', { className: 'flex flex-col', children: righe(dati, t) })
   } else {
     corpo = jsx('div', { className: 'text-(--ui-text-tertiary)', children: t('pagina.carico') })
   }
+
+  return jsxs('div', {
+    className: 'flex min-h-0 flex-1 flex-col gap-3',
+    children: [
+      dati || inCorso
+        ? jsxs('div', {
+            className: 'flex items-center justify-end gap-3',
+            children: [
+              dati && vista.quando
+                ? jsx('span', { className: 'text-(--ui-text-tertiary)', children: t('pagina.aggiornato', ora(vista.quando)) })
+                : null,
+              jsx(Button, { variant: 'outline', size: 'sm', disabled: inCorso, onClick: leggi, children: t('pagina.aggiorna') })
+            ]
+          })
+        : null,
+      corpo
+    ]
+  })
+}
+
+function VistaCostellazione({ ctx }) {
+  const t = usePluginI18n(ID)
+  const mappa = useValue($mappa)
+
+  // Una lettura per attivazione: se la pagina c'è già resta (cambiare tab non ricostruisce la costellazione).
+  // Il bridge è installato da register(): l'iframe lo trova in window.parent appena si monta.
+  useEffect(() => {
+    if ($mappa.get().stato !== 'pronta') void leggiPagina(ctx)
+  }, [ctx])
+
+  const leggi = () => { void leggiPagina(ctx) }
+
+  let corpo
+  if (mappa.stato === 'errore') {
+    corpo = pannelloErrore(t('mappa.errore.titolo'), mappa.errore, t, leggi)
+  } else if (mappa.html) {
+    corpo = jsx('div', {
+      className: 'flex min-h-0 flex-1 flex-col',
+      children: jsx('iframe', {
+        srcDoc: mappa.html,
+        sandbox: SANDBOX_PAGINA,
+        title: t('mappa.cornice'),
+        style: { width: '100%', height: '100%', border: 0 }
+      })
+    })
+  } else {
+    corpo = jsx('div', { className: 'text-(--ui-text-tertiary)', children: t('mappa.carico') })
+  }
+
+  return jsxs('div', {
+    className: 'flex min-h-0 flex-1 flex-col gap-3',
+    children: [
+      mappa.html
+        ? jsxs('div', {
+            className: 'flex items-center justify-end',
+            children: jsx(Button, { variant: 'outline', size: 'sm', disabled: mappa.stato === 'carico', onClick: leggi, children: t('mappa.ricarica') })
+          })
+        : null,
+      corpo
+    ]
+  })
+}
+
+function Pagina({ ctx }) {
+  const t = usePluginI18n(ID)
+  const tab = useValue($tab)
+  const vista = useValue($vista)
+  const mappa = useValue($mappa)
+  const stato = tab === TAB_STATO ? vista.stato : mappa.stato
+  const spia = stato === 'pronta' ? 'good' : stato === 'errore' ? 'bad' : 'muted'
+  const tabBottone = (id, etichetta) =>
+    jsx(Button, {
+      'aria-pressed': tab === id,
+      variant: tab === id ? 'secondary' : 'ghost',
+      size: 'sm',
+      onClick: () => $tab.set(id),
+      children: etichetta
+    })
 
   return jsxs('div', {
     className: 'flex h-full flex-col gap-4 overflow-y-auto p-4 text-sm',
@@ -240,20 +444,16 @@ function Pagina({ ctx }) {
               jsx('div', { className: 'text-(--ui-text-tertiary)', children: t('pagina.sottotitolo') })
             ]
           }),
-          dati || inCorso
-            ? jsxs('div', {
-                className: 'flex items-center gap-3',
-                children: [
-                  dati && vista.quando
-                    ? jsx('span', { className: 'text-(--ui-text-tertiary)', children: t('pagina.aggiornato', ora(vista.quando)) })
-                    : null,
-                  jsx(Button, { variant: 'outline', size: 'sm', disabled: inCorso, onClick: leggi, children: t('pagina.aggiorna') })
-                ]
-              })
-            : null
+          jsxs('div', {
+            className: 'flex items-center gap-1',
+            children: [
+              tabBottone(TAB_COSTELLAZIONE, t('pagina.tabs.costellazione')),
+              tabBottone(TAB_STATO, t('pagina.tabs.stato'))
+            ]
+          })
         ]
       }),
-      corpo
+      tab === TAB_STATO ? jsx(VistaStato, { ctx }) : jsx(VistaCostellazione, { ctx })
     ]
   })
 }
@@ -261,11 +461,17 @@ function Pagina({ ctx }) {
 export default {
   id: ID,
   name: 'Costellazione',
-  description: 'Stato del Second Brain: cartella delle note, configurazione, motore di ricerca.',
+  description: 'La costellazione delle note e lo stato del Second Brain, con ricerca e chat.',
   register(ctx) {
     $vista.set(INIZIALE())
+    $mappa.set(INIZIALE_MAPPA())
+    $tab.set(TAB_COSTELLAZIONE)
     lettura += 1
+    letturaPagina += 1
     if (ctx.i18n && typeof ctx.i18n.register === 'function') ctx.i18n.register(TESTI)   // l'host lo toglie col plugin
+
+    // Il bridge della pagina grande: l'iframe (srcdoc, stessa origine) lo legge da window.parent.
+    if (typeof window !== 'undefined') window[BRIDGE] = { authedFetch: creaBridge(ctx) }
 
     // Le voci con testo fisso si registrano di nuovo al cambio di lingua (stessa id: sostituiscono).
     const registra = () => {
@@ -294,7 +500,10 @@ export default {
     ctx.onDispose(() => {
       disposa()
       lettura += 1             // una lettura in corso non si applica più
+      letturaPagina += 1
       $vista.set(INIZIALE())
+      $mappa.set(INIZIALE_MAPPA())
+      if (typeof window !== 'undefined') delete window[BRIDGE]
     })
     if (ctx.i18n && typeof ctx.i18n.onLocaleChange === 'function') {
       ctx.i18n.onLocaleChange(() => {

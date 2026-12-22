@@ -1,18 +1,28 @@
 # Costellazione: registro dello stato
 
 > Cosa è stato fatto, cosa resta. Si aggiorna a fine di ogni sessione di lavoro.
-> Piano di riferimento: `PIANO.md`. Ultimo aggiornamento: 21 dicembre 2026.
+> Piano di riferimento: `PIANO.md`. Ultimo aggiornamento: 22 dicembre 2026.
 
 ## Fase corrente
 
-**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 in corso dal 21/12/2026: primo incremento (pagina dello stato nell'app Desktop) verificato sull'app reale; restano mappa, ricerca, chat, spia nella barra, selettore della cartella. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
+**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 in corso, due incrementi al 22/12/2026: la pagina dello stato (21/12) e la pagina grande con schede Costellazione e Stato (21-22/12), entrambi collaudati nell'app reale; restano ricerca Desktop provata col mouse, palette e italiano nell'app reale, spia di stato nella barra di stato dell'app, selettore della cartella, scarico dei file. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
 
-### Fase 3: primo incremento (21 dicembre)
+### Fase 3: primo incremento, la pagina dello stato (21 dicembre)
 
 - [x] `desktop/plugin.js`: metà desktop per Hermes Desktop (SDK `@hermes/plugin-sdk`, ESM non compilato). Comando nella palette e voce nella barra laterale che aprono `/costellazione`; pagina con lo **stato reale** del Second Brain letto da `GET /api/plugins/costellazione/stato` con `ctx.rest` (porta autenticata dell'SDK, nessuna rete diretta); aggiornamento su richiesta, errori in pagina con Riprova, testi IT/EN, pulizia al dispose.
 - [x] `tests/desktop.mjs`: test Node senza dipendenze, SDK simulato (palette, pagina, stato, aggiornamento su richiesta, errori, inglese, pulizia). Superato, insieme a `doctor` e `validate`.
 - [x] **Provato sull'app reale (21/12, Desktop 1.0.8+39, inglese).** In **Agents → Hermes → Plugins** il backend `costellazione` risulta On; in fondo, distinto, l'interruttore **Costellazione** era Off e lo si porta On. Compare la voce nella barra laterale; apre la pagina dello stato: `ctx.rest` su `/stato` restituisce cartella e configurazione dal file, zero avvisi; **Refresh** confermato dal cambio dell'orario. La riga "Host context absent" riguarda `_ctx()` del backend (host isolato), non è un test della chat. Palette e italiano: verificati solo nei test con SDK simulato.
-- [ ] Restano su Desktop: mappa, ricerca, chat, spia di stato nella barra, selettore della cartella.
+- I residui di questa fase sono elencati in fondo al secondo incremento (sotto).
+
+### Fase 3: secondo incremento, la pagina grande (21-22 dicembre)
+
+- [x] `desktop/plugin.js`: la pagina con due schede (**Costellazione** predefinita, **Stato**); la pagina grande letta una volta per attivazione da `GET /api/plugins/costellazione/pagina/integra` e montata in un iframe `srcdoc`; ponte `window.__COSTELLAZIONE_TRASPORTO__` che porta le chiamate dell'ADATTATORE a `ctx.rest` (la chat da `POST /pagina/domanda` arriva in un blocco unico di eventi, ricorniciato in SSE per la pagina). In `dashboard/plugin_api.py` le due rotte (`/pagina/domanda` riusa la stessa logica di `/pagina/chiedi`); in `lib/costellazione_core/pagina.py` l'ADATTATORE prende il ponte prima dell'SDK della dashboard. Vista per montaggio del modulo `lib/costellazione_core/pagina.py`: il gateway ricarica `dashboard/` ma non `lib/`. Micro-costellazione di attesa (tre stelle, due legami, bagliore in sequenza, solo CSS) nel modello.
+- [x] **Test delle 07:46 (22/12):** `node --check` ok; `tests/desktop.mjs` OK; `tests/pagina.py` 35/35; `tests/flusso.py` 25/25; `tests/scheda.cjs` OK; `tests/preferenze.py` 9/9 (col Python dell'ambiente di Hermes); `git diff --check` pulito; `plugins doctor` OK (3 strumenti); `plugins validate` "Validation passed".
+- [x] **Collaudo nell'app reale (Hermes Desktop v1.0.8+39, inglese):** pagina grande disegnata (74 articoli, 211 collegamenti); comandi Chiedi, "Risposta: ragionata", Rimescola, Adatta, Etichette, Effetti, campo di ricerca e Reload funzionanti. Chat "Che cos'è l'effetto ELIZA?": risposta in 16,4 s (recupero 5,47 s, primo pezzo 12,1 s) con citazione. "Che cosa dice Agazzi sul test di Turing?": risposta in 24,4 s (recupero 5,73 s, primo pezzo 20,9 s). Riga di attesa "preparo la risposta… 14 s" letta nell'albero di automazione durante l'attesa.
+- [x] Ricerca semantica sul gateway reale: HTTP 200, 5 articoli, 2,8 s (chiamata autenticata, non dal mouse nell'app).
+- [x] Micro-costellazione: vista in un'anteprima isolata con il CSS reale del modello e in una foto dell'app durante l'attesa; **non** ancora verificata in una foto ad alta risoluzione dell'app né nel browser web.
+- [x] Le rotte nuove sono diventate attive nel gateway in esecuzione **senza riavvio** il 21/12, attivando il plugin (rimonta delle rotte).
+- [ ] Residui della fase: ricerca Desktop provata con il mouse; palette e italiano nell'app reale; spia di stato nella barra di stato dell'applicazione (distinta da quella nella pagina); selettore della cartella; scarico dei file in Desktop. Il criterio della Fase 4 (installazione pulita) resta da provare.
 
 ### Fase 2: fatto e da fare
 
@@ -109,6 +119,7 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 | 20/12/2026 | **Due difetti trovati da Ros nella pagina grande, corretti e provati col clic vero** (notte) | (1) "Chiedi" nel dialogo non faceva nulla: il sandbox dell'iframe non aveva `allow-forms` e il browser bloccava l'invio del form in silenzio (l'evento simulato dei test lo nascondeva). Ora `allow-forms` + `allow-popups`. (2) I punti `raw` erano 40 note qualunque, scollegate: ora sono le **fonti** come nel second brain (anello, legami a chi le cita, legenda "Fonti in raw", testo delle note, file apribili dal backend). Numeri identici all'originale: 74 articoli · 211 collegamenti · 71 fonti (336 con le fonti attive). Test 26/26. Commit `5ebd4d7` |
 | 20/12/2026 | **`qmd embed` misurato** (avviato da Ros dal bottone "Indicizza la cartella") | QMD diceva "123 unique hashes need vectors", ma il lavoro vero era **3 documenti / 28 chunks**; tempo **16 minuti e 16 secondi** su CPU = **circa 35 secondi per chunk**. Vettori 478 → 506, lucchetto liberato, ricerca vettoriale verificata. Dato per il prodotto: su CPU un corpus professionale (migliaia di pagine) diventa impraticabile, quindi la GPU consigliata nella decisione del 19/12 non è un vezzo. Il messaggio di QMD sugli hash non corrisponde al lavoro effettivo |
 | 21/12/2026 | **Fase 3: primo incremento dell'app Desktop** | `desktop/plugin.js` (palette, barra laterale, pagina dello stato da `/stato` via `ctx.rest`) e `tests/desktop.mjs` con SDK simulato; test Node, `doctor` e `validate` superati. **Provato sull'app reale** (Desktop 1.0.8+39, inglese): backend `costellazione` On e interruttore separato **Costellazione** portato On in Agents → Hermes → Plugins; voce nella barra laterale, pagina dello stato con cartella e configurazione dal file e zero avvisi, **Refresh** confermato dal cambio dell'orario. "Host context absent" riguarda `_ctx()`, non la chat. Palette e italiano: solo nei test. Restano mappa, ricerca, chat, spia nella barra, selettore della cartella |
+| 22/12/2026 | **Fase 3: secondo incremento, la pagina grande nell'app Desktop** | Pagina in iframe con schede Costellazione e Stato, rotte `/pagina/integra` e `/pagina/domanda`, ponte della pagina verso `ctx.rest`, micro-costellazione di attesa. Test delle 07:46 tutti verdi (`desktop.mjs` OK, pagina 35/35, flusso 25/25, scheda OK, preferenze 9/9, `doctor` e `validate` ok). Collaudato nell'app reale (Desktop 1.0.8+39): costellazione disegnata (74 articoli, 211 collegamenti), comandi e chat funzionanti (16,4 s e 24,4 s), ricerca sul gateway HTTP 200 in 2,8 s. Residui: ricerca Desktop col mouse, palette e italiano nell'app reale, spia nella barra di stato, selettore della cartella, scarico dei file |
 
 ## Decisioni prese
 
@@ -127,7 +138,7 @@ Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open c
 
 ### Fasi successive
 
-- [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en). Primo incremento del 21/12 **verificato sull'app reale** (Desktop 1.0.8+39: barra laterale e pagina dello stato da `/stato`, Refresh; palette e italiano solo nei test). Restano mappa, ricerca, chat, spia nella barra, selettore della cartella
+- [ ] Fase 3: pagina nell'app Desktop di Hermes (palette, spia di stato, it/en). Due incrementi **collaudati nell'app reale** (21-22/12: pagina dello stato; pagina grande con schede Costellazione e Stato). Restano: ricerca Desktop col mouse, palette e italiano nell'app reale, spia nella barra di stato, selettore della cartella, scarico dei file
 - [ ] Fase 4: pubblicazione (README con schermate, validate, release, scheda del catalogo, sito minimo; misurare l'embedding su una macchina con GPU)
 - [ ] Fase 5: verticali a pagamento (Legale, poi Fisco)
 
