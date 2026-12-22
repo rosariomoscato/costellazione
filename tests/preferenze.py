@@ -105,5 +105,21 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("anche il pannello di configurazione mostra la preferenza", i.get("ok") and i.get("ragionamento") == "",
               f"| {i.get('ragionamento')!r}")
 
+    altra = casa.parent / 'altra'
+    altra.mkdir()
+    prima = file_cfg.read_bytes()
+    esito = plugin_api.imposta_cartella(plugin_api.Cartella(cartella=str(altra)))
+    controllo('cartella vuota: nessuna scrittura', not esito['ok'] and file_cfg.read_bytes() == prima)
+    (altra / 'nuova.md').write_text('# Nuova', encoding='utf-8')
+    esito = plugin_api.imposta_cartella(plugin_api.Cartella(cartella=str(altra)))
+    controllo('cartella confermata: nuova radice, cache invalidata e opzioni conservate',
+              esito['ok'] and plugin_api._api_nucleo().radice == altra
+              and plugin_api._PAGINA['html'] is None and 'passaggi = 4' in file_cfg.read_text())
+    import tomllib
+    win = r'C:\Users\Test\note'
+    plugin_api._nucleo().config.scrivi({'cartella': win}, percorso=file_cfg)
+    controllo('TOML: percorso Windows riletto senza alterazioni', tomllib.loads(file_cfg.read_text())['cartella'] == win)
+
+
 print(f"\npreferenze: {sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

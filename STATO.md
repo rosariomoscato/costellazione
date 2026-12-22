@@ -1,11 +1,25 @@
 # Costellazione: registro dello stato
 
+### 22 dicembre 2026: compilazione intelligente
+
+Ros conferma la presenza dei pulsanti Apri e Crea del precedente incremento. Nuova scelta Rapida/Intelligente in anteprima. Con due documenti sintetici, gateway reale e fallback Astra: 7 s, 312 token di ingresso e 238 di uscita, due schede più un confronto con gli orari discordanti e le fonti. Configurazione invariata. Costo non disponibile. Test Desktop simulato, resta il collaudo con il selettore reale. Nessun embedding automatico.
+
+### 22 dicembre 2026: apertura e creazione
+
+Ros ha confermato il fallback e la presenza del selettore precedente. Desktop distingue apertura della radice e importazione locale con anteprima e conferma. La nuova collezione QMD richiede un ulteriore consenso. Provati SDK simulato, file temporanei e ricerca QMD testuale isolata. Il gateway ha creato un archivio temporaneo da MD, TXT e PDF testuale senza cambiare la configurazione; DOCX verificato nella suite. Restano da verificare la procedura completa nell’app e gli embedding su un profilo pulito.
+
+### 22 dicembre 2026: fallback e cartella Desktop
+
+Il thread di generazione eredita i ContextVar della richiesta. Dopo un 429 su Z.ai, due prove di `/pagina/domanda` si sono concluse con Astra; in un processo nuovo è stata verificata la scelta della prima riserva Hermes dopo errore del provider. Non è stato provato l’esaurimento di tutte le riserve.
+
+Selettore in Stato: scelta, anteprima e conferma con SDK simulato; prove su cartelle temporanee, inclusa la rilettura TOML dei percorsi Windows. Collaudo del dialogo nativo ancora aperto. Non cambia la collezione QMD.
+
 > Cosa è stato fatto, cosa resta. Si aggiorna a fine di ogni sessione di lavoro.
 > Piano di riferimento: `PIANO.md`. Ultimo aggiornamento: 22 dicembre 2026.
 
 ## Fase corrente
 
-**Fase 2: sviluppo chiuso il 21/12/2026. Fase 3 in corso, due incrementi al 22/12/2026: la pagina dello stato (21/12) e la pagina grande con schede Costellazione e Stato (21-22/12), entrambi collaudati nell'app reale; restano ricerca Desktop provata col mouse, palette e italiano nell'app reale, spia di stato nella barra di stato dell'app, selettore della cartella, scarico dei file. Il collaudo su installazione pulita resta un requisito di distribuzione in Fase 4, non una prova superata.**
+**Fase 3 in corso al 22 dicembre 2026.** Stato e pagina grande collaudati in Desktop. Confermati il fallback e la presenza dei pulsanti Apri e Crea. Le modalità Rapida e Intelligente sono installate; la prova completa nell’app è ancora aperta. Restano ricerca con il mouse, palette, italiano, spia globale e download. L’installazione pulita resta un requisito della Fase 4.
 
 ### Fase 3: primo incremento, la pagina dello stato (21 dicembre)
 
@@ -126,6 +140,11 @@ Nota sulla scheda: all'indirizzo `/costellazione` la pagina c'è, ma la voce non
 Vedi la tabella 1 di `PIANO.md`. In breve: **Costellazione**, Apache 2.0, open core, verticali Legale e Commercialista, codice su `rosariomoscato/costellazione`.
 
 ## Da fare
+
+### Alla ripresa
+
+- [ ] In Desktop provare Rapida e Intelligente con due fonti sintetiche, destinazioni separate e nessuna attivazione sull’indice personale. Verificare anteprima, consenso, fonti e confronto degli orari discordanti.
+- [ ] Avviare la compilazione incrementale approvata il 22 dicembre 2026, non ancora implementata. Criteri e protezione degli interventi manuali in `PIANO.md`, Fase 3.
 
 ### Subito
 

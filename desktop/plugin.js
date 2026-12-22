@@ -25,7 +25,7 @@
 //   una lettura tardiva (dopo il dispose, o superata da una più recente) non si applica; le voci con testo
 //   fisso (palette, pagina, barra) si registrano di nuovo al cambio di lingua.
 //
-// Fuori da questo incremento (Fase 3): spia di stato nella barra di stato, selettore della cartella.
+// Fuori da questo incremento (Fase 3): spia di stato nella barra di stato.
 // Limite noto: i file delle note (`/pagina/file`) in Desktop non si scaricano dal bridge (risposta 501).
 
 import {
@@ -54,6 +54,23 @@ const TAB_STATO = 'stato'
 const TESTI = {
   it: {
     nav: { etichetta: 'Costellazione' },
+    scelta: { apri: 'Apri un Second Brain esistente', nuovo: 'Crea un nuovo Second Brain',
+      guida: 'Apri la cartella che contiene raw/ e wiki/, non una delle due. Va bene anche una raccolta Markdown.',
+      importazione: 'Per creare, scegli le fonti (MD, TXT, DOCX; PDF con pdftotext o pypdf). Solo agente locale. Gli originali restano intatti.',
+      destinazione: 'Scegli destinazione', crea: 'Crea archivio', attiva: 'Aggiungi a QMD e apri',
+      dove: 'Scegli una cartella separata. Al suo interno verrà creata la sottocartella Second Brain.',
+      riepilogo: 'Documenti da copiare', esclusi: 'Esclusi', chiudi: 'Non ora',
+      rapida: 'Rapida', intelligente: 'Intelligente', invia: 'Invia a Hermes e crea',
+      consenso: 'Sintesi, concetti e confronto. Tutto il testo estratto verrà inviato al modello Hermes e, se necessario, ai provider di fallback. Non inviare materiale riservato. Una richiesta logica, possibili tentativi aggiuntivi.',
+      volume: 'Caratteri', stima: 'Token stimati in ingresso / massimo in uscita',
+      costo: 'Stima sul modello principale, senza fallback', incluso: 'incluso nel piano', ignoto: 'costo non disponibile',
+      limite: 'Intelligente: fino a 6 documenti e 24.000 caratteri in totale.', temi: 'Temi trasversali',
+      conferma: 'Una scheda per documento, con collegamenti per parole comuni. Nessun invio a modelli AI. L’archivio attivo non cambia.',
+      creato: 'Archivio creato. Puoi fermarti qui. Se prosegui, QMD aggiunge una collezione locale e Costellazione cambia archivio anche nella dashboard. Solo indice testuale, senza vettori.',
+      attivato: 'Archivio aperto. Per la ricerca semantica completa gli embedding nella dashboard.',
+      attesa: 'Operazione in corso…', salva: 'Salva cartella', annulla: 'Annulla',
+      avviso: 'Conferma solo per un agente su questo dispositivo. La cartella cambia anche nella dashboard. L’indice QMD non cambia: verifica la collezione prima di cercare.',
+      errore: 'Cartella non salvata', fatto: 'Cartella salvata. Verifica la collezione QMD nella dashboard.' },
     palette: { apri: 'Costellazione: apri la pagina' },
     pagina: {
       titolo: 'Costellazione',
@@ -97,6 +114,23 @@ const TESTI = {
   },
   en: {
     nav: { etichetta: 'Costellazione' },
+    scelta: { apri: 'Open an existing Second Brain', nuovo: 'Create a new Second Brain',
+      guida: 'Open the folder containing raw/ and wiki/, not either subfolder. A Markdown collection also works.',
+      importazione: 'To create, select sources (MD, TXT, DOCX; PDF with pdftotext or pypdf). Local agent only. Originals stay intact.',
+      destinazione: 'Choose destination', crea: 'Create archive', attiva: 'Add to QMD and open',
+      dove: 'Pick a separate folder. A new Second Brain subfolder will be created inside it.',
+      riepilogo: 'Documents to copy', esclusi: 'Skipped', chiudi: 'Not now',
+      rapida: 'Quick', intelligente: 'Intelligent', invia: 'Send to Hermes and create',
+      consenso: 'Summaries, concepts and comparisons. All extracted text will be sent to the Hermes model and, if needed, fallback providers. Do not send sensitive material. One logical request, possible retries.',
+      volume: 'Characters', stima: 'Estimated input / maximum output tokens',
+      costo: 'Primary model estimate, excluding fallback', incluso: 'included in plan', ignoto: 'cost unavailable',
+      limite: 'Intelligent: up to 6 documents and 24,000 characters in total.', temi: 'Cross-document topics',
+      conferma: 'One note per document, linked by common words. No AI calls. The active archive stays unchanged.',
+      creato: 'Archive created. You can stop here. Continuing adds a local QMD collection and switches the dashboard too. Text index only, no embeddings.',
+      attivato: 'Archive opened. For semantic search, finish embedding in the dashboard.',
+      attesa: 'Working…', salva: 'Save folder', annulla: 'Cancel',
+      avviso: 'Confirm only for an agent on this device. This also changes the dashboard folder. The QMD index is unchanged: check the collection before searching.',
+      errore: 'Folder not saved', fatto: 'Folder saved. Check the QMD collection in the dashboard.' },
     palette: { apri: 'Costellazione: open the page' },
     pagina: {
       titolo: 'Costellazione',
@@ -328,6 +362,85 @@ function pannelloErrore(titolo, descrizione, t, leggi) {
   })
 }
 
+const $scelta = atom({})
+
+// La concessione del picker non modifica il TOML. Scriviamo solo dopo conferma.
+function Selettore({ ctx }) {
+  const t = usePluginI18n(ID)
+  const scelta = useValue($scelta)
+  if (!ctx.files?.requestFolder || !ctx.rest) return null
+  const tr = id => t('scelta.' + id)
+  const scegli = async azione => {
+    if ($scelta.get().occupato) return
+    const inCorso = { occupato: true }
+    $scelta.set(inCorso)
+    const attuale = () => $scelta.get() === inCorso
+    const post = async (rotta, body) => {
+      const r = await ctx.rest(rotta, { method: 'POST', body, timeoutMs: body.intelligente ? 300000 : 120000 })
+      if (!r?.ok || !r.cartella) throw new Error(motivo(r))
+      return r
+    }
+    try {
+      if (['apri', 'nuovo', 'destinazione'].includes(azione)) {
+        const r = await ctx.files.requestFolder()
+        if (!attuale()) return
+        if (!r?.ok) throw new Error(r?.message || '')
+        const path = r.folder?.path
+        if (!path) { $scelta.set({}); return }
+        if (azione === 'apri') { $scelta.set({ percorso: path }); return }
+        if (azione === 'nuovo') { $scelta.set({ fonti: path }); return }
+        const piano = await post('/brain/anteprima', { fonti: scelta.fonti, destinazione: path })
+        if (attuale()) $scelta.set({ piano, origine: scelta.fonti })
+        return
+      }
+      if (azione === 'crea' || azione === 'invia') {
+        const body = { gettone: scelta.piano.gettone }
+        if (azione === 'invia') body.intelligente = true
+        const archivio = await post('/brain/crea', body)
+        if (attuale()) $scelta.set({ archivio })
+        return
+      }
+      if (azione === 'attiva') await post('/brain/attiva', { gettone: scelta.archivio.gettone })
+      else await post('/impostazioni/cartella', { cartella: scelta.percorso })
+      if (!attuale()) return
+      letturaPagina += 1
+      $mappa.set(INIZIALE_MAPPA())
+      $scelta.set({ fatto: azione === 'attiva' ? 'attivato' : 'fatto' })
+      await leggiStato(ctx)
+      if ($tab.get() === TAB_COSTELLAZIONE && $scelta.get().fatto) void leggiPagina(ctx)
+    } catch (e) {
+      if (attuale()) $scelta.set({ errore: true, dettaglio: motivo(e), percorsoCreato: scelta.archivio?.cartella })
+    }
+  }
+  const { piano, archivio, percorso, fonti } = scelta
+  const stima = piano?.stima
+  const ai = scelta.ai && stima?.disponibile
+  const modo = (id, valore) => jsx(Button, { variant: 'outline', size: 'sm',
+    'aria-pressed': Boolean(ai) === valore, disabled: valore && !stima?.disponibile,
+    onClick: () => $scelta.set({ ...scelta, ai: valore }),
+    children: tr(id) })
+  const prezzo = stima?.incluso ? tr('incluso') : typeof stima?.usd === 'number' ? `≈ $${stima.usd.toPrecision(3)}` : tr('ignoto')
+  const fase = percorso ? 'salva' : fonti ? 'destinazione' : piano ? 'crea' : archivio ? 'attiva' : null
+  const bottone = id => jsx(Button, { variant: 'outline', size: 'sm', onClick: () => scegli(id), children: tr(id) })
+  const descrizione = percorso ? 'avviso' : fonti ? 'dove' : piano ? 'conferma' : archivio ? 'creato' : 'guida'
+  if (scelta.occupato) return jsx('p', { role: 'status', children: tr('attesa') })
+  return jsxs('div', { className: 'flex flex-wrap items-center gap-2 rounded-lg border p-3', children: [
+    jsx('strong', { className: 'w-full break-all', children: percorso || fonti || piano?.cartella || archivio?.cartella || scelta.percorsoCreato }),
+    piano ? jsx('p', { className: 'w-full break-all', children: `${scelta.origine} · ${tr('riepilogo')}: ${piano.numero} · ${tr('esclusi')}: ${piano.esclusi} ${Object.entries(piano.motivi || {}).map(([k,v]) => k+': '+v).join(', ')}` }) : null,
+    piano ? modo('rapida', false) : null,
+    piano ? modo('intelligente', true) : null,
+    piano && !stima?.disponibile ? jsx('span', { children: tr('limite') }) : null,
+    ai ? jsx('p', { className: 'w-full text-sm', children: `${tr('volume')}: ${stima.caratteri} · ${tr('stima')}: ${stima.token_input} / ${stima.token_output} · ${tr('costo')} (${stima.modello || 'Hermes'}): ${prezzo}` }) : null,
+    archivio?.modello ? jsx('p', { className: 'w-full', children: `${archivio.modello} · ${tr('temi')}: ${archivio.temi}` }) : null,
+    jsx('p', { className: 'w-full text-sm', children: tr(ai ? 'consenso' : descrizione) }),
+    !fase ? jsx('p', { className: 'w-full text-sm', children: tr('importazione') }) : null,
+    bottone(ai ? 'invia' : fase || 'apri'),
+    fase ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => $scelta.set({}), children: tr(archivio ? 'chiudi' : 'annulla') }) : bottone('nuovo'),
+    scelta.errore ? jsx('span', { role: 'alert', children: [tr('errore'), scelta.dettaglio].filter(Boolean).join(': ') }) : null,
+    scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto) }) : null
+  ] })
+}
+
 function VistaStato({ ctx }) {
   const t = usePluginI18n(ID)
   const vista = useValue($vista)
@@ -364,6 +477,7 @@ function VistaStato({ ctx }) {
             ]
           })
         : null,
+      jsx(Selettore, { ctx }),
       corpo
     ]
   })
@@ -465,6 +579,7 @@ export default {
   register(ctx) {
     $vista.set(INIZIALE())
     $mappa.set(INIZIALE_MAPPA())
+    $scelta.set({})
     $tab.set(TAB_COSTELLAZIONE)
     lettura += 1
     letturaPagina += 1
@@ -499,6 +614,7 @@ export default {
     let disposa = registra()
     ctx.onDispose(() => {
       disposa()
+      $scelta.set({})
       lettura += 1             // una lettura in corso non si applica più
       letturaPagina += 1
       $vista.set(INIZIALE())

@@ -311,6 +311,7 @@ assert.equal((await r.json()).ok, false); assert.ok(typeof (await r.json()).erro
 
 // ---------- 9. Inglese, e ritorno all'italiano ----------
 lingua = 'en'
+ctx.files = { requestFolder: async () => ({ok:true, folder:null}) }
 for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: open the page', 'la palette si registra di nuovo al cambio di lingua')
 assert.equal(area('palette').length, 1, 'la voce si sostituisce, non si raddoppia')
@@ -326,6 +327,7 @@ assert.ok(testo(albero).includes('Reading the status'), 'inglese: mentre legge m
 await tick()
 albero = rendi()
 visto = testo(albero)
+assert.ok(tab(albero,'Open an existing Second Brain') && tab(albero,'Create a new Second Brain'))
 assert.ok(!visto.includes('Reading the status'), 'arrivato lo stato in inglese')
 for (const atteso of ['Notes folder', 'from file', 'C:/Users/esempio/second-brain', 'Updated at', 'Refresh']) {
   assert.ok(visto.includes(atteso), `inglese: ${atteso}`)
@@ -400,6 +402,65 @@ r = await bridge.authedFetch('/api/sessions', {})
 assert.equal(r.ok, false); assert.equal(r.status, 404)
 assert.equal(chiamate.length, primaFile)
 
+// Il selettore non scrive finché non viene confermata la cartella.
+let scelta = { ok: true, folder: null }
+ctx.files = { requestFolder: async () => scelta }
+const primaScelta = chiamate.length
+premi(rendi(), 'Apri un Second Brain esistente'); await tick()
+assert.equal(chiamate.length, primaScelta)
+scelta = { ok: true, folder: { path: 'D:/nuove-note', id: 'opaque' } }
+premi(rendi(), 'Apri un Second Brain esistente'); await tick()
+assert.ok(testo(rendi()).includes('D:/nuove-note') && testo(rendi()).includes('QMD'))
+premi(rendi(), 'Annulla')
+assert.equal(chiamate.length, primaScelta)
+premi(rendi(), 'Apri un Second Brain esistente'); await tick()
+risponde = async () => ({ ok: false, errore: 'nessun Markdown' })
+premi(rendi(), 'Salva cartella'); await tick()
+assert.ok(testo(rendi()).includes('nessun Markdown'))
+assert.deepEqual(chiamate.at(-1).opzioni.body, { cartella: 'D:/nuove-note' })
+assert.equal(chiamate.at(-1).percorso, '/impostazioni/cartella')
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } :
+  percorso === '/stato' ? { ...STATO, configurazione: { ...STATO.configurazione, cartella: 'D:/nuove-note' } } : {ok:true,cartella:'D:/nuove-note'}
+premi(rendi(), 'Apri un Second Brain esistente'); await tick(); premi(rendi(), 'Salva cartella'); await tick()
+assert.ok(testo(rendi()).includes('D:/nuove-note'))
+albero = vai(rendi(), 'Costellazione'); assert.equal(iframe(albero), null)
+await tick(); assert.equal(chiamate.at(-1).percorso, '/pagina/integra')
+albero = vai(rendi(), 'Stato'); await tick()
+
+assert.ok(testo(rendi()).includes('raw/') && testo(rendi()).includes('wiki/'))
+const inizio = chiamate.length
+scelta = {ok:true,folder:{path:'D:/fonti'}}
+premi(rendi(),'Crea un nuovo Second Brain'); await tick()
+assert.equal(chiamate.length,inizio)
+assert.ok(testo(rendi()).includes('D:/fonti'))
+scelta = {ok:true,folder:{path:'D:/archivi'}}
+const nuova = {ok:true,cartella:'D:/archivi/Second Brain', numero:3, esclusi:1, gettone:'a', stima:{disponibile:true, caratteri:900, token_input:400, token_output:3200,usd:null}}
+risponde = async percorso => percorso==='/brain/anteprima' ? nuova : percorso==='/brain/crea' ? {...nuova,gettone:'b'} : percorso==='/brain/attiva' ? {...nuova,collezione:'brain-123'} : STATO
+premi(rendi(),'Scegli destinazione'); await tick()
+assert.deepEqual(chiamate.at(-1).opzioni.body,{fonti:'D:/fonti',destinazione:'D:/archivi'})
+assert.ok(testo(rendi()).includes('D:/archivi/Second Brain'))
+const primaAI=chiamate.length
+premi(rendi(),'Intelligente'); await tick()
+assert.equal(chiamate.length,primaAI)
+assert.ok(testo(rendi()).includes('900') && testo(rendi()).includes('400') && testo(rendi()).includes('fallback'))
+premi(rendi(),'Rapida'); await tick()
+premi(rendi(),'Crea archivio'); await tick()
+assert.deepEqual(chiamate.at(-1).opzioni.body,{gettone:'a'})
+assert.equal(chiamate.at(-1).percorso,'/brain/crea')
+premi(rendi(),'Aggiungi a QMD e apri'); await tick()
+assert.deepEqual(chiamate.at(-2).opzioni.body,{gettone:'b'})
+assert.equal(chiamate.at(-2).percorso,'/brain/attiva')
+risponde = async percorso => percorso==='/pagina/integra' ? {ok:true,html:HTML} : STATO
+albero = vai(rendi(),'Costellazione'); await tick(); albero = vai(rendi(),'Stato'); await tick()
+
+risponde = async percorso => percorso==='/brain/anteprima' ? nuova : {...nuova, modello:'test-modello',temi:1}
+premi(rendi(),'Crea un nuovo Second Brain'); await tick()
+premi(rendi(),'Scegli destinazione'); await tick()
+premi(rendi(),'Intelligente'); await tick()
+premi(rendi(),'Invia a Hermes e crea'); await tick()
+assert.deepEqual(chiamate.at(-1).opzioni.body,{gettone:'a',intelligente:true})
+assert.ok(testo(rendi()).includes('test-modello'))
+premi(rendi(),'Non ora'); await tick()
 // ---------- 11. Pulizia: dispose, bridge rimosso, risposte tardive ----------
 const renderPagina = pagina().render
 const coda = []

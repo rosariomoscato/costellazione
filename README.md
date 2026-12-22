@@ -56,6 +56,17 @@ portare On anche l'interruttore separato **Costellazione** in fondo alla pagina.
 grande della dashboard, incorporata: mappa, ricerca, comandi e chat) e **Status** / **Stato** (la diagnosi del
 Second Brain, con aggiornamento su richiesta).
 
+In **Stato** / **Status** usa un agente sullo stesso dispositivo. Il selettore di Hermes concede accesso alla cartella.
+
+* **Apri un Second Brain esistente**: scegli la cartella che contiene `raw/` e `wiki/`, non una delle due. Funziona anche una raccolta Markdown. **Salva cartella** cambia la configurazione condivisa con la dashboard, non la collezione QMD. Verificala prima di cercare.
+* **Crea un nuovo Second Brain**: scegli le fonti e una destinazione separata. Il riepilogo precede la scrittura. **Crea archivio** crea una nuova sottocartella `Second Brain` con copie in `raw/` e schede in `wiki/documenti/`. In **Rapida** (predefinita) i collegamenti sono suggeriti per termini comuni, senza inferenza AI. L’archivio attivo resta invariato.
+* **Intelligente**: per un massimo di 6 fonti e 24.000 caratteri estratti in totale. Solo **Invia a Hermes e crea** trasmette il testo integrale con ID numerici, non i percorsi, al modello ed eventualmente ai provider di fallback. Le sintesi e i concetti affiancano il testo originale; fino a tre schede di confronto collegano le fonti e segnalano eventuali divergenze da verificare. La validazione controlla gli ID, non la verità delle conclusioni. La stima usa circa 4 caratteri per token più margine e 3200 token di uscita richiesti; il costo, se disponibile, riguarda il modello principale e non include ritentativi. Una risposta non valida interrompe la creazione, non annulla il consumo del modello.
+* **Aggiungi a QMD e apri** è facoltativo e modifica la configurazione. Aggiunge una collezione per i soli articoli e attiva la nuova radice. Non elimina la collezione precedente e non calcola gli embedding. Prima di avviare gli embedding nella dashboard verifica l’impatto sulle altre collezioni. Le conferme scadono dopo 10 minuti.
+
+Importazione: `.md` e `.txt` UTF-8, paragrafi `.docx`, PDF testuali con `pdftotext` sul PATH o `pypdf` installato. Niente OCR. Limiti per lotto: 100 documenti, 32 MB, 8 MB e 180.000 caratteri per documento; ignora percorsi nascosti e link simbolici. Seleziona solo fonti che desideri copiare. Test isolato: `python tests/creazione.py --qmd` con il Python di Hermes.
+
+La chat mantiene il contesto della richiesta anche durante la generazione in un thread separato. Per i limiti del provider usa le riserve configurate in Hermes, senza una lista propria. In caso di fallback i passaggi recuperati possono essere inviati al provider di riserva.
+
 Due cose da sapere sulla chat in Desktop. La risposta **arriva in un blocco unico**, perché il trasporto
 dell'app non trasporta un flusso a pezzi: la riga di attesa dice "preparo la risposta… N s" fino all'arrivo
 della risposta, mentre nel web dice "cerco i passaggi… N s" e poi "scrivo la risposta… N s". Durante l'attesa,
@@ -125,10 +136,7 @@ contratti, sentenze e documenti di studio con citazioni precise fino alla pagina
 
 ## Autore
 
-**Costellazione** è di [Rosario Moscato](https://rosmoscato.xyz): ingegnere specializzato in AI, consulente e
-formatore, lavora su applicazioni, fine-tuning e messa in produzione di modelli, sull'etica e la "psicologia" delle
-AI; insegna, tiene conferenze e scrive libri sul tema. Il prodotto nasce dal suo secondo cervello personale (note in
-Markdown) e ne è la versione riusabile per chiunque usi Hermes.
+Costellazione è un tool di Rosario Moscato. Il prodotto nasce dal suo Second Brain personale (note in Markdown) e ne è la versione riusabile per chiunque adoperi Hermes.
 
 ## Segnalazioni
 

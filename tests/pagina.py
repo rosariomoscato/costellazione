@@ -214,5 +214,12 @@ with tempfile.TemporaryDirectory() as cartella:
     finally:
         modulo_api._http = vero_http
 
+# Il routing di Hermes può dipendere dal profilo della richiesta, non dal default del processo.
+from contextvars import ContextVar
+profilo = ContextVar("profilo", default="altro")
+profilo.set("richiesta")
+risultato = list(nucleo.pagina._ritmo((("pezzo", profilo.get()) for _ in range(1)), 0))
+controllo("la generazione eredita il contesto Hermes", risultato == [("pezzo", "richiesta")], str(risultato))
+
 print(f"\npagina: {sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

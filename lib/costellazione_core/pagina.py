@@ -68,7 +68,14 @@ def separa_frontmatter(testo):
             if corrente:
                 if not isinstance(meta.get(corrente), list):
                     meta[corrente] = []
-                meta[corrente].append(r[2:].strip().strip('"').strip("'"))
+                voce = r[2:].strip()
+                if corrente == 'fonti' and voce.startswith('"'):
+                    try:
+                        meta[corrente].append(json.loads(voce))
+                        continue
+                    except json.JSONDecodeError:
+                        pass  # Vecchie fonti con virgolette o barre non protette.
+                meta[corrente].append(voce.strip('"').strip("'"))
             continue
         if ":" in riga and not riga.startswith((" ", "\t")):
             chiave, valore = riga.split(":", 1)
@@ -424,7 +431,8 @@ def _ritmo(generatore, inizio, passo=1.0):
         finally:
             coda.put(None)
 
-    threading.Thread(target=lavora, daemon=True).start()
+    from contextvars import copy_context
+    threading.Thread(target=copy_context().run, args=(lavora,), daemon=True).start()
     while True:
         try:
             elemento = coda.get(timeout=passo)
