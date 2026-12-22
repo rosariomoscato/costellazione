@@ -461,6 +461,41 @@ premi(rendi(),'Invia a Hermes e crea'); await tick()
 assert.deepEqual(chiamate.at(-1).opzioni.body,{gettone:'a',intelligente:true})
 assert.ok(testo(rendi()).includes('test-modello'))
 premi(rendi(),'Non ora'); await tick()
+// Aggiornamento di un archivio esistente: riepilogo, aggiornamento rapido, vuoto e intelligente
+const aggiornamento = { ok: true, modo: 'aggiorna', cartella: 'D:/archivi/Second Brain', numero: 2, nuove: 1, modificate: 1, manuali: 1, invariate: 3, assenti: ['vecchio.txt'], esclusi: 0, motivi: {}, stima: { disponibile: true, caratteri: 900, token_input: 400, token_output: 3200, usd: null }, gettone: 'c' }
+const rapporto = { ...STATO, ok: true, cartella: aggiornamento.cartella, nuove: 1, modificate: 1, manuali: 1, invariate: 3, assenti: 1, temi: 0 }
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? rapporto : STATO
+scelta = { ok: true, folder: { path: 'D:/fonti' } }; premi(rendi(), 'Crea un nuovo Second Brain'); await tick()
+scelta = { ok: true, folder: { path: 'D:/archivi' } }; premi(rendi(), 'Scegli destinazione'); await tick()
+visto = testo(rendi())
+assert.ok(visto.includes('Aggiornamento di un archivio esistente') && visto.includes('1 nuove') && visto.includes('1 modificate') && visto.includes('da rivedere a mano') && visto.includes('vecchio.txt'), 'aggiornamento: riepilogo con nuove, modificate, manuali e scomparse')
+assert.ok(tab(rendi(), 'Aggiorna archivio') && !tab(rendi(), 'Crea archivio') && !tab(rendi(), 'Aggiungi a QMD e apri'), 'aggiornamento: bottone dedicato, nessuna attivazione QMD')
+premi(rendi(), 'Aggiorna archivio'); await tick()
+let fatta = chiamate.filter(c => c.percorso === '/brain/aggiorna').at(-1)
+assert.deepEqual(fatta.opzioni.body, { gettone: 'c' }, 'aggiornamento rapido: solo il gettone')
+assert.equal(chiamate.at(-1).percorso, '/stato', 'dopo l’aggiornamento rilegge lo stato')
+assert.ok(testo(rendi()).includes('Archivio aggiornato') && testo(rendi()).includes('indice QMD'), 'aggiornamento: rapporto e avviso sull’indice')
+premi(rendi(), 'Non ora'); await tick()
+risponde = async percorso => percorso === '/brain/anteprima' ? { ...aggiornamento, numero: 0, nuove: 0, modificate: 0, manuali: 0, invariate: 5, assenti: [], stima: { disponibile: false, caratteri: 0 }, gettone: null } : STATO
+scelta = { ok: true, folder: { path: 'D:/fonti' } }; premi(rendi(), 'Crea un nuovo Second Brain'); await tick()
+scelta = { ok: true, folder: { path: 'D:/archivi' } }; premi(rendi(), 'Scegli destinazione'); await tick()
+assert.ok(testo(rendi()).includes('Nessuna novità') && !tab(rendi(), 'Aggiorna archivio') && !tab(rendi(), 'Intelligente'), 'aggiornamento a vuoto: nessuna azione possibile')
+const primaDelVuoto = chiamate.length
+premi(rendi(), 'Annulla'); await tick()
+assert.equal(chiamate.length, primaDelVuoto, 'aggiornamento a vuoto: nessuna chiamata')
+risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : { ...rapporto, temi: 1, modello: 'test-modello' }
+scelta = { ok: true, folder: { path: 'D:/fonti' } }; premi(rendi(), 'Crea un nuovo Second Brain'); await tick()
+scelta = { ok: true, folder: { path: 'D:/archivi' } }; premi(rendi(), 'Scegli destinazione'); await tick()
+premi(rendi(), 'Intelligente'); await tick()
+assert.ok(testo(rendi()).includes('fallback'), 'aggiornamento intelligente: avviso sul consenso')
+premi(rendi(), 'Invia a Hermes e aggiorna'); await tick()
+fatta = chiamate.filter(c => c.percorso === '/brain/aggiorna').at(-1)
+assert.deepEqual(fatta.opzioni.body, { gettone: 'c', intelligente: true }, 'aggiornamento intelligente: gettone e consenso')
+assert.ok(testo(rendi()).includes('Temi trasversali: 1'), 'aggiornamento intelligente: modello e temi nel rapporto')
+premi(rendi(), 'Non ora'); await tick()
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO
+albero = vai(rendi(), 'Costellazione'); await tick(); albero = vai(rendi(), 'Stato'); await tick()
+
 // ---------- 11. Pulizia: dispose, bridge rimosso, risposte tardive ----------
 const renderPagina = pagina().render
 const coda = []

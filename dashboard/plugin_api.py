@@ -327,13 +327,78 @@ def _consuma(chiave, tipo):
     return fine, dati[1:]
 
 
+def _piano_aggiornamento(creazione, c, base):
+    """L'anteprima per un archivio già creato: che cosa c'e' da aggiungere o riscrivere. Ritorna (risposta, firma)."""
+    if creazione.leggi_stato(base) is None:
+        raise ValueError("La destinazione contiene già una cartella Second Brain non creata da Costellazione: "
+                         "scegli un'altra destinazione")
+    piano = creazione.confronta(c.fonti, base)
+    docs = piano['nuove'] + [m['doc'] for m in piano['modificate']]
+    esistenti = creazione.contesto_esistenti(base, piano, piano['stato']) if docs else []
+    risposta = dict(ok=True, modo='aggiorna', cartella=str(base), numero=len(docs), nuove=len(piano['nuove']),
+                    modificate=len(piano['modificate']), manuali=piano['manuali'], invariate=piano['invariate'],
+                    assenti=piano['assenti'], esclusi=sum(piano['esclusi'].values()), motivi=piano['esclusi'],
+                    stima=creazione.preventivo(docs, esistenti) if docs else dict(disponibile=False, caratteri=0),
+                    gettone=None)
+    return risposta, piano['firma']
+
+
 @router.post('/brain/anteprima')
 def prepara_brain(c: NuovoBrain):
+    """Una nuova importazione, oppure l'aggiornamento se la destinazione contiene già un archivio di Costellazione."""
     creazione = _modulo_installato("creazione")
     try:
+        if not Path(c.fonti).is_absolute() or not Path(c.destinazione).is_absolute():
+            raise ValueError('Servono due percorsi assoluti')
+        esistente = Path(c.destinazione).resolve() / 'Second Brain'
+        if esistente.exists():
+            risposta, firma = _piano_aggiornamento(creazione, c, esistente)
+            if risposta['numero']:
+                risposta['gettone'] = _conserva(('aggiorna', c, firma))
+            return risposta
         base, docs, motivi, firma = creazione.scansione(c.fonti, c.destinazione)
         return dict(ok=True, cartella=str(base), numero=len(docs), esclusi=sum(motivi.values()),
                     motivi=motivi, stima=creazione.preventivo(docs), gettone=_conserva(('crea', c, firma)))
+    except (OSError, ValueError) as e:
+        return dict(ok=False, errore=str(e)[:250])
+
+
+@router.post('/brain/aggiorna')
+def aggiorna_brain(c: ConfermaBrain):
+    """Aggiorna un archivio creato da Costellazione: solo le fonti nuove o cambiate, mai cancellazioni.
+    L'indice QMD non viene toccato: lo si aggiorna dalla dashboard."""
+    creazione = _modulo_installato("creazione")
+    try:
+        fine, (scelta, firma) = _consuma(c.gettone, 'aggiorna')
+        base = Path(scelta.destinazione).resolve() / 'Second Brain'
+        piano = creazione.confronta(scelta.fonti, base)
+        if piano['firma'] != firma:
+            raise ValueError('Fonti cambiate: ripeti l’anteprima')
+        docs = piano['nuove'] + [m['doc'] for m in piano['modificate']]
+        attiva = _api_nucleo().radice.resolve() == base
+        with _MAPPA_SERRATURA:      # prima di pagare una chiamata al modello
+            if attiva and _MAPPA['stato'] == 'in_corso':
+                with _lock_import:   # la conferma resta valida: si puo' riprovare al termine
+                    if fine > time.monotonic() and len(_importazioni) < 16:
+                        _importazioni[c.gettone] = (fine, ('aggiorna', scelta, firma))
+                raise ValueError('Mappa in costruzione: riprova al termine.')
+        analisi = esistenti = None
+        if c.intelligente:
+            esistenti = creazione.contesto_esistenti(base, piano, piano['stato'])
+            if not creazione.preventivo(docs, esistenti)['disponibile']:
+                raise ValueError('Troppe fonti per la modalità intelligente: scegli Rapida')
+            analisi = creazione.compila(docs, _api_nucleo().cliente, esistenti=esistenti)
+        esito = creazione.aggiorna(base, piano, analisi, esistenti=esistenti)
+        with _PAGINA_SERRATURA:
+            _PAGINA.update(firma=None, html=None)
+        if attiva:
+            with _MAPPA_SERRATURA:      # se nel frattempo e' partita una costruzione, sara' quella a rifarsi
+                if _MAPPA['stato'] != 'in_corso':
+                    _MAPPA.update(stato='ferma', dati=None, errore=None, fatto=0, totale=0)
+        uso = analisi[2] if analisi else {}
+        return dict(ok=True, cartella=str(base), modo='aggiorna', **esito, indice='da aggiornare dalla dashboard',
+                    modello=uso.get('modello'), provider=uso.get('provider'),
+                    token_in=uso.get('token_in'), token_out=uso.get('token_out'))
     except (OSError, ValueError) as e:
         return dict(ok=False, errore=str(e)[:250])
 
@@ -347,7 +412,7 @@ def crea_brain(c: ConfermaBrain):
         if ora != firma:
             raise ValueError('Fonti cambiate: ripeti la selezione')
         analisi = creazione.compila(docs, _api_nucleo().cliente) if c.intelligente else None
-        creazione.crea(base, docs, analisi)
+        creazione.crea(base, docs, analisi, fonti_dir=str(scelta.fonti))
         temi = len(analisi[1]) if analisi else 0
         uso = analisi[2] if analisi else {}
         return dict(ok=True, cartella=str(base), numero=len(docs), temi=temi,

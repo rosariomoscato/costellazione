@@ -68,6 +68,12 @@ const TESTI = {
       conferma: 'Una scheda per documento, con collegamenti per parole comuni. Nessun invio a modelli AI. L’archivio attivo non cambia.',
       creato: 'Archivio creato. Puoi fermarti qui. Se prosegui, QMD aggiunge una collezione locale e Costellazione cambia archivio anche nella dashboard. Solo indice testuale, senza vettori.',
       attivato: 'Archivio aperto. Per la ricerca semantica completa gli embedding nella dashboard.',
+      aggiorna: 'Aggiorna archivio', inviaAggiorna: 'Invia a Hermes e aggiorna',
+      riepilogoAggiorna: 'Aggiornamento di un archivio esistente', nuove: 'nuove', modificate: 'modificate',
+      daRivedere: 'di cui da rivedere a mano', invariate: 'invariate', scomparse: 'scomparse (schede conservate)',
+      nessuna: 'Nessuna novità: tutte le fonti sono già nell’archivio.',
+      confermaAggiorna: 'Vengono aggiunte le schede delle fonti nuove e riscritte quelle cambiate, salvo quelle modificate a mano. Nulla viene cancellato. L’indice QMD non cambia: aggiornalo dalla dashboard.',
+      aggiornato: 'Archivio aggiornato. Per rendere cercabili le schede nuove o cambiate, aggiorna l’indice QMD dalla dashboard.',
       attesa: 'Operazione in corso…', salva: 'Salva cartella', annulla: 'Annulla',
       avviso: 'Conferma solo per un agente su questo dispositivo. La cartella cambia anche nella dashboard. L’indice QMD non cambia: verifica la collezione prima di cercare.',
       errore: 'Cartella non salvata', fatto: 'Cartella salvata. Verifica la collezione QMD nella dashboard.' },
@@ -128,6 +134,12 @@ const TESTI = {
       conferma: 'One note per document, linked by common words. No AI calls. The active archive stays unchanged.',
       creato: 'Archive created. You can stop here. Continuing adds a local QMD collection and switches the dashboard too. Text index only, no embeddings.',
       attivato: 'Archive opened. For semantic search, finish embedding in the dashboard.',
+      aggiorna: 'Update archive', inviaAggiorna: 'Send to Hermes and update',
+      riepilogoAggiorna: 'Update of an existing archive', nuove: 'new', modificate: 'changed',
+      daRivedere: 'of which edited by hand', invariate: 'unchanged', scomparse: 'missing (cards kept)',
+      nessuna: 'Nothing new: every source is already in the archive.',
+      confermaAggiorna: 'Cards are added for new sources and rewritten for changed ones, except those edited by hand. Nothing is deleted. The QMD index is unchanged: refresh it from the dashboard.',
+      aggiornato: 'Archive updated. To make new or changed cards searchable, refresh the QMD index from the dashboard.',
       attesa: 'Working…', salva: 'Save folder', annulla: 'Cancel',
       avviso: 'Confirm only for an agent on this device. This also changes the dashboard folder. The QMD index is unchanged: check the collection before searching.',
       errore: 'Folder not saved', fatto: 'Folder saved. Check the QMD collection in the dashboard.' },
@@ -400,6 +412,19 @@ function Selettore({ ctx }) {
         if (attuale()) $scelta.set({ archivio })
         return
       }
+      if (azione === 'aggiorna' || azione === 'inviaAggiorna') {
+        const body = { gettone: scelta.piano.gettone }
+        if (azione === 'inviaAggiorna') body.intelligente = true
+        const r = await ctx.rest('/brain/aggiorna', { method: 'POST', body, timeoutMs: body.intelligente ? 300000 : 120000 })
+        if (!r?.ok) throw new Error(motivo(r))
+        if (!attuale()) return
+        letturaPagina += 1
+        $mappa.set(INIZIALE_MAPPA())
+        $scelta.set({ aggiornato: r })
+        await leggiStato(ctx)
+        if ($tab.get() === TAB_COSTELLAZIONE) void leggiPagina(ctx)
+        return
+      }
       if (azione === 'attiva') await post('/brain/attiva', { gettone: scelta.archivio.gettone })
       else await post('/impostazioni/cartella', { cartella: scelta.percorso })
       if (!attuale()) return
@@ -420,22 +445,35 @@ function Selettore({ ctx }) {
     onClick: () => $scelta.set({ ...scelta, ai: valore }),
     children: tr(id) })
   const prezzo = stima?.incluso ? tr('incluso') : typeof stima?.usd === 'number' ? `≈ $${stima.usd.toPrecision(3)}` : tr('ignoto')
-  const fase = percorso ? 'salva' : fonti ? 'destinazione' : piano ? 'crea' : archivio ? 'attiva' : null
+  const aggiornamento = piano?.modo === 'aggiorna'
+  const niente = aggiornamento && !piano.numero
+  const aggiornato = scelta.aggiornato
+  const fase = aggiornato || niente ? null
+    : percorso ? 'salva' : fonti ? 'destinazione' : aggiornamento ? 'aggiorna' : piano ? 'crea' : archivio ? 'attiva' : null
   const bottone = id => jsx(Button, { variant: 'outline', size: 'sm', onClick: () => scegli(id), children: tr(id) })
-  const descrizione = percorso ? 'avviso' : fonti ? 'dove' : piano ? 'conferma' : archivio ? 'creato' : 'guida'
+  const descrizione = aggiornato ? 'aggiornato' : aggiornamento ? 'confermaAggiorna'
+    : percorso ? 'avviso' : fonti ? 'dove' : piano ? 'conferma' : archivio ? 'creato' : 'guida'
   if (scelta.occupato) return jsx('p', { role: 'status', children: tr('attesa') })
   return jsxs('div', { className: 'flex flex-wrap items-center gap-2 rounded-lg border p-3', children: [
-    jsx('strong', { className: 'w-full break-all', children: percorso || fonti || piano?.cartella || archivio?.cartella || scelta.percorsoCreato }),
-    piano ? jsx('p', { className: 'w-full break-all', children: `${scelta.origine} · ${tr('riepilogo')}: ${piano.numero} · ${tr('esclusi')}: ${piano.esclusi} ${Object.entries(piano.motivi || {}).map(([k,v]) => k+': '+v).join(', ')}` }) : null,
-    piano ? modo('rapida', false) : null,
-    piano ? modo('intelligente', true) : null,
-    piano && !stima?.disponibile ? jsx('span', { children: tr('limite') }) : null,
+    jsx('strong', { className: 'w-full break-all', children: percorso || fonti || aggiornato?.cartella || piano?.cartella || archivio?.cartella || scelta.percorsoCreato }),
+    piano && !aggiornamento ? jsx('p', { className: 'w-full break-all', children: `${scelta.origine} · ${tr('riepilogo')}: ${piano.numero} · ${tr('esclusi')}: ${piano.esclusi} ${Object.entries(piano.motivi || {}).map(([k,v]) => k+': '+v).join(', ')}` }) : null,
+    aggiornamento ? jsxs('p', { className: 'w-full break-all', children: [
+      `${tr('riepilogoAggiorna')} · ${piano.nuove} ${tr('nuove')} · ${piano.modificate} ${tr('modificate')} (${piano.manuali || 0} ${tr('daRivedere')}) · ${piano.invariate} ${tr('invariate')} · ${(piano.assenti || []).length} ${tr('scomparse')}`,
+      (piano.assenti || []).length ? `: ${(piano.assenti || []).join(', ')}` : '',
+      piano.esclusi ? ` · ${tr('esclusi')}: ${piano.esclusi}` : ''
+    ] }) : null,
+    piano && !niente ? modo('rapida', false) : null,
+    piano && !niente ? modo('intelligente', true) : null,
+    piano && !niente && !stima?.disponibile ? jsx('span', { children: tr('limite') }) : null,
     ai ? jsx('p', { className: 'w-full text-sm', children: `${tr('volume')}: ${stima.caratteri} · ${tr('stima')}: ${stima.token_input} / ${stima.token_output} · ${tr('costo')} (${stima.modello || 'Hermes'}): ${prezzo}` }) : null,
     archivio?.modello ? jsx('p', { className: 'w-full', children: `${archivio.modello} · ${tr('temi')}: ${archivio.temi}` }) : null,
-    jsx('p', { className: 'w-full text-sm', children: tr(ai ? 'consenso' : descrizione) }),
-    !fase ? jsx('p', { className: 'w-full text-sm', children: tr('importazione') }) : null,
-    bottone(ai ? 'invia' : fase || 'apri'),
-    fase ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => $scelta.set({}), children: tr(archivio ? 'chiudi' : 'annulla') }) : bottone('nuovo'),
+    aggiornato ? jsx('p', { className: 'w-full', children: `${tr('nuove')}: ${aggiornato.nuove ?? 0} · ${tr('modificate')}: ${aggiornato.modificate ?? 0} (${aggiornato.manuali ?? 0} ${tr('daRivedere')}) · ${tr('temi')}: ${aggiornato.temi ?? 0}${aggiornato.modello ? ' · ' + aggiornato.modello : ''}` }) : null,
+    jsx('p', { className: 'w-full text-sm', children: tr(niente ? 'nessuna' : ai ? 'consenso' : descrizione) }),
+    !fase && !aggiornamento && !aggiornato ? jsx('p', { className: 'w-full text-sm', children: tr('importazione') }) : null,
+    niente || aggiornato ? null : bottone(ai ? (aggiornamento ? 'inviaAggiorna' : 'invia') : fase || 'apri'),
+    fase || aggiornamento || aggiornato
+      ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => $scelta.set({}), children: tr(archivio || aggiornato ? 'chiudi' : 'annulla') })
+      : bottone('nuovo'),
     scelta.errore ? jsx('span', { role: 'alert', children: [tr('errore'), scelta.dettaglio].filter(Boolean).join(': ') }) : null,
     scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto) }) : null
   ] })
