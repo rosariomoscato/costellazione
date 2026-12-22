@@ -2,11 +2,13 @@
 // l'SDK di Hermes Desktop e React sono simulati qui e il plugin viene importato come
 // modulo ESM con i suoi tre specificatori ridiretti sui finti (niente installazioni).
 //
-// Copre: comando nella palette e apertura della pagina, stato vero letto da /stato con
-// ctx.rest (la porta autenticata dell'SDK), aggiornamento su richiesta senza polling,
-// errori (trasporto assente, backend che rifiuta, ok:false, risposta fuori formato),
-// testi in italiano e inglese, pulizia (dispose e risposta tardiva).
-// Nessuna rete, nessun segreto: la risposta di /stato è un esempio a forma di quella
+// Copre: comando nella palette e apertura della pagina; le due tab (Costellazione, Stato); la pagina
+// grande letta una volta per attivazione da /pagina/integra con ctx.rest e montata in un iframe srcdoc;
+// il bridge `window.__COSTELLAZIONE_TRASPORTO__` che porta le chiamate dell'ADATTATORE a ctx.rest (la
+// chat di /pagina/chiedi diventa un unico blocco SSE letto da body.getReader()); lo stato vero letto da
+// /stato con aggiornamento su richiesta; gli errori (trasporto assente, backend che rifiuta, ok:false,
+// risposta fuori formato, file non disponibili); testi in italiano e inglese; pulizia (dispose, bridge
+// rimosso, risposte tardive). Nessuna rete, nessun segreto: le risposte sono esempi a forma di quelle
 // che costruisce dashboard/plugin_api.py.
 //
 // Dalla radice del repository:  node tests/desktop.mjs   (Node 22 o superiore)
@@ -24,7 +26,7 @@ assert.deepEqual(specificatori, ['@hermes/plugin-sdk', 'react', 'react/jsx-runti
   'un plugin disco puo\' importare solo @hermes/plugin-sdk, react e react/jsx-runtime')
 assert.ok(!/\bimport\s*\(/.test(sorgente), 'niente import dinamici: il caricatore li rifiuta')
 assert.ok(!/\bfetch\s*\(/.test(sorgente) && !/XMLHttpRequest|WebSocket/.test(sorgente),
-  'niente rete diretta: lo stato passa da ctx.rest, che autentica l\'SDK')
+  'niente rete diretta: tutto passa da ctx.rest, che autentica l\'SDK')
 
 // L'id del plugin è il namespace di ctx.rest (/api/plugins/<id>): deve coincidere col
 // nome nel manifest della dashboard e nel plugin.yaml.
@@ -32,8 +34,10 @@ const manifest = JSON.parse(await file('../dashboard/manifest.json'))
 const pluginYaml = await file('../plugin.yaml')
 assert.match(pluginYaml, new RegExp(`^name:\\s*${manifest.name}\\s*$`, 'm'), 'plugin.yaml e manifest hanno lo stesso nome')
 const ID = manifest.name
+const NS = `/api/plugins/${ID}`   // ciò che ctx.rest antepone ai percorsi relativi
 
-// ---------- 2. SDK e React simulati ----------
+// ---------- 2. SDK, React e window simulati ----------
+globalThis.window = {}            // il plugin installa il bridge della pagina grande su window
 const aree = new Map()            // area -> contribuzioni (id namespaced `<id>:<locale>`, come fa l'host)
 const dispose = []                // funzioni date a ctx.onDispose
 const chiamate = []               // ogni ctx.rest(percorso, opzioni)
@@ -149,6 +153,8 @@ function testo(nodo) {
 }
 const trova = (nodo, pred) => tutti(nodo, pred)[0] ?? null
 const errore = albero => trova(albero, n => n.tipo === 'ErrorState')
+const iframe = albero => trova(albero, n => n.tipo === 'iframe')
+const tab = (albero, nome) => trova(albero, n => n.tipo === 'Button' && testo(n.figli) === nome)
 function premi(albero, etichetta) {
   const b = trova(albero, n => n.tipo === 'Button' && testo(n.figli) === etichetta)
   assert.ok(b, `manca il bottone «${etichetta}»`)
@@ -161,9 +167,12 @@ const palette = () => area('palette')[0]
 const pagina = () => area('routes').find(c => c.data.path === manifest.tab.path)
 const nav = () => area('sidebar.nav')[0]
 const rendi = () => renderizza(pagina().render())
+// Cambio di tab come fa l'app: il clic, la vista vecchia smontata, la nuova montata (il suo effetto riparte).
+const vai = (albero, nome) => { premi(albero, nome); smonta(); return rendi() }
+const decodi = pezzo => new TextDecoder().decode(pezzo)
 let albero, visto
 
-// ---------- 4. Registrazione: comando nella palette, pagina, voce nella barra ----------
+// ---------- 4. Registrazione: comando nella palette, pagina, voce nella barra, bridge ----------
 const ctx = contesto()
 plugin.register(ctx)
 assert.equal(plugin.id, ID, "l'id è il nome del pacchetto: la cartella desktop-plugins/<id> deve chiamarsi così")
@@ -177,8 +186,43 @@ palette().data.run()
 assert.deepEqual(navigazioni, [manifest.tab.path], 'il comando apre la stessa pagina della scheda web')
 assert.ok(typeof pagina()?.render === 'function', 'la pagina è registrata con un render')
 assert.equal(nav()?.data.path, manifest.tab.path, 'voce nella barra laterale verso la pagina')
+assert.equal(typeof window.__COSTELLAZIONE_TRASPORTO__?.authedFetch, 'function', 'il bridge della pagina grande è installato su window')
 
-// ---------- 5. La pagina mostra lo stato vero, letto da /stato con ctx.rest ----------
+// ---------- 5. La tab Costellazione (predefinita): la pagina grande in un iframe ----------
+const HTML = '<!doctype html><html lang="it"><head><title>Costellazione</title></head><body><canvas id="cielo"></canvas></body></html>'
+const integra = async percorso => (percorso === '/pagina/integra' ? { ok: true, html: HTML } : {})
+risponde = integra
+albero = rendi()                                                   // montaggio: la pagina grande si legge una volta
+assert.deepEqual(chiamate.map(c => [c.percorso, c.opzioni.timeoutMs]), [['/pagina/integra', 60000]],
+  'la pagina grande: una lettura per attivazione, via ctx.rest, col tempo della pagina')
+assert.ok(testo(albero).includes('Preparo la costellazione'), 'mentre prepara mostra l\'attesa')
+assert.equal(iframe(albero), null, 'nessun iframe prima dell\'HTML')
+await tick()
+albero = rendi()
+assert.ok(iframe(albero), 'l\'iframe della pagina grande')
+assert.equal(iframe(albero).props.srcDoc, HTML, 'l\'HTML arriva da srcDoc')
+assert.equal(iframe(albero).props.sandbox, 'allow-scripts allow-same-origin allow-forms allow-popups')
+assert.equal(typeof iframe(albero).props.title, 'string', 'l\'iframe ha un titolo')
+assert.equal(iframe(albero).props.style.height, '100%')
+assert.equal(iframe(albero).props.style.border, 0)
+rendi(); await tick(); rendi()
+assert.equal(chiamate.length, 1, 'nessuna seconda lettura: niente polling')
+
+// le due tab in testa, con aria-pressed
+assert.equal(tab(albero, 'Costellazione').props['aria-pressed'], true, 'Costellazione è la tab predefinita')
+assert.equal(tab(albero, 'Stato').props['aria-pressed'], false)
+
+// Ricarica: un errore toglie l'iframe e lo dice, Riprova lo riporta
+risponde = async () => { throw new Error('HTTP 500: Internal Server Error') }
+premi(albero, 'Ricarica'); await tick(); albero = rendi()
+assert.equal(iframe(albero), null, 'dopo un errore niente iframe')
+assert.ok(testo(errore(albero)).includes('Non riesco a preparare la costellazione'))
+assert.ok(testo(errore(albero)).includes('Il backend del plugin non ha risposto (HTTP 500: Internal Server Error)'), 'il motivo del trasporto arriva all\'utente')
+risponde = integra
+premi(albero, 'Riprova'); await tick(); albero = rendi()
+assert.equal(iframe(albero)?.props.srcDoc, HTML, 'Riprova riporta la pagina')
+
+// ---------- 6. La tab Stato: lo stato vero, letto da /stato con ctx.rest ----------
 // Esempio a forma della risposta di GET /api/plugins/costellazione/stato (dashboard/plugin_api.py).
 const STATO = {
   ok: true, versione: '0.1.0', fase: '1', modello_host: true,
@@ -187,9 +231,12 @@ const STATO = {
     avvisi: ['chiavi ignorate: colore'], qmd_url: 'http://localhost:8181/query', passaggi: '6', max_token: '900'
   }
 }
+chiamate.length = 0
 risponde = async () => STATO
-albero = rendi()                                                   // montaggio: la pagina chiede lo stato
-assert.deepEqual(chiamate.map(c => c.percorso), ['/stato'], 'una lettura sola, relativa al namespace del plugin (ctx.rest lo prefissa)')
+albero = vai(albero, 'Stato')
+assert.equal(tab(albero, 'Stato').props['aria-pressed'], true, 'il clic cambia tab')
+assert.equal(tab(albero, 'Costellazione').props['aria-pressed'], false)
+assert.deepEqual(chiamate.map(c => c.percorso), ['/stato'], 'sullo stato una lettura sola, relativa al namespace del plugin (ctx.rest lo prefissa)')
 assert.ok(testo(albero).includes('Leggo lo stato'), 'mentre legge mostra l\'attesa')
 await tick()
 albero = rendi()
@@ -203,7 +250,7 @@ assert.equal(errore(albero), null)
 rendi(); await tick(); await tick(); rendi()
 assert.equal(chiamate.length, 1, 'nessun polling: si aggiorna solo su richiesta')
 
-// ---------- 6. Aggiornamento su richiesta ----------
+// ---------- 7. Aggiornamento su richiesta ----------
 risponde = async () => ({ ...STATO, configurazione: { ...STATO.configurazione, cartella: 'D:/altre-note', avvisi: [] } })
 albero = rendi()
 premi(albero, 'Aggiorna')
@@ -219,7 +266,7 @@ assert.ok(visto.includes('C:/Users/esempio/.hermes/costellazione.toml'), 'il fil
 assert.ok(visto.includes('Avvisi della configurazione') && visto.includes('nessuno') && !visto.includes('chiavi ignorate'), 'senza avvisi lo dice')
 assert.ok(visto.includes('Aggiornato alle'), 'l\'ora dell\'ultima lettura')
 
-// ---------- 7. Errori in pagina, con Riprova ----------
+// ---------- 8. Errori in pagina, con Riprova ----------
 risponde = async () => { throw new Error('HTTP 500: Internal Server Error') }   // /stato non ha try/except: può alzare un 500
 premi(albero, 'Aggiorna'); await tick(); albero = rendi()
 assert.ok(errore(albero), 'mostra lo stato di errore')
@@ -240,22 +287,46 @@ premi(albero, 'Riprova'); await tick(); albero = rendi()
 assert.equal(errore(albero), null)
 assert.ok(testo(albero).includes('C:/Users/esempio/second-brain'))
 
-// Trasporto assente (host senza ctx.rest): limite dichiarato in pagina, nessuna chiamata.
+// Tornando alla tab Costellazione la pagina c'è ancora: nessuna rilettura
+const primaDelRitorno = chiamate.length
+albero = vai(albero, 'Costellazione')
+assert.equal(iframe(albero)?.props.srcDoc, HTML, 'cambiare tab non ricostruisce la costellazione')
+assert.equal(chiamate.length, primaDelRitorno, 'nessuna lettura della pagina al ritorno sulla tab')
+
+// Trasporto assente (host senza ctx.rest): limite dichiarato in entrambe le viste, nessuna chiamata
 const prima = chiamate.length
 plugin.register(contesto({ rest: undefined }))
 smonta(); rendi(); await tick(); albero = rendi()
-assert.ok(testo(errore(albero)).includes('non espone ctx.rest'), 'dice che manca il trasporto')
+assert.ok(testo(errore(albero)).includes('non espone ctx.rest'), 'la pagina grande dice che manca il trasporto')
+assert.equal(iframe(albero), null)
+albero = vai(albero, 'Stato')
+assert.ok(testo(albero).includes('Leggo lo stato'), 'mentre legge mostra l\'attesa anche senza trasporto')
+await tick()                                       // l'effetto della vista scrive nell'atomo dopo l'albero: si rilegge
+albero = rendi()
+assert.ok(testo(errore(albero)).includes('non espone ctx.rest'), 'lo stato dice che manca il trasporto')
 assert.equal(chiamate.length, prima, 'senza trasporto nessuna chiamata')
+let r = await window.__COSTELLAZIONE_TRASPORTO__.authedFetch(`${NS}/pagina/stato`, { method: 'GET' })
+assert.equal(r.ok, false); assert.equal(r.status, 500)
+assert.equal((await r.json()).ok, false); assert.ok(typeof (await r.json()).errore === 'string', 'il bridge senza trasporto risponde, non rifiuta')
 
-// ---------- 8. Inglese, e ritorno all'italiano ----------
+// ---------- 9. Inglese, e ritorno all'italiano ----------
 lingua = 'en'
 for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: open the page', 'la palette si registra di nuovo al cambio di lingua')
 assert.equal(area('palette').length, 1, 'la voce si sostituisce, non si raddoppia')
 assert.equal(nav().data.label, 'Costellazione')
-plugin.register(ctx)                                 // torna l'host col trasporto; una nuova registrazione riparte da capo
+plugin.register(ctx)                                 // torna l'host col trasporto; una nuova registrazione riparte dalla tab predefinita
+risponde = async percorso => (percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO)
 smonta(); rendi(); await tick(); albero = rendi()
+assert.equal(iframe(albero)?.props.title, 'The constellation of your notes', 'inglese: titolo dell\'iframe')
+assert.ok(tab(albero, 'Status') && tab(albero, 'Status').props['aria-pressed'] === false, 'inglese: la seconda tab si chiama Status')
+assert.ok(tab(albero, 'Reload'), 'inglese: Ricarica')
+albero = vai(albero, 'Status')
+assert.ok(testo(albero).includes('Reading the status'), 'inglese: mentre legge mostra l\'attesa')
+await tick()
+albero = rendi()
 visto = testo(albero)
+assert.ok(!visto.includes('Reading the status'), 'arrivato lo stato in inglese')
 for (const atteso of ['Notes folder', 'from file', 'C:/Users/esempio/second-brain', 'Updated at', 'Refresh']) {
   assert.ok(visto.includes(atteso), `inglese: ${atteso}`)
 }
@@ -263,18 +334,95 @@ lingua = 'it'
 for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: apri la pagina')
 
-// ---------- 9. Pulizia: dispose e risposta tardiva ----------
-const renderPagina = pagina().render
-let risolviPromessa
-risponde = () => new Promise(r => { risolviPromessa = r })
-albero = rendi()
-premi(albero, 'Aggiorna')
-const letture = chiamate.length
-for (const fn of dispose) fn()                        // l'host scarica il plugin (disable, reload)
-assert.equal(area('routes').length, 0, 'le contribuzioni sono tolte')
-risolviPromessa(STATO); await tick()                          // la lettura in corso arriva dopo il dispose
-albero = renderizza(renderPagina())
-assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C:/Users/esempio/second-brain') && !testo(albero).includes('costellazione.toml'), 'lo stato è azzerato e la risposta tardiva non si applica')
-assert.equal(chiamate.length, letture, 'nessuna lettura dopo il dispose')
+// ---------- 10. Il bridge della pagina grande: le chiamate dell'ADATTATORE diventano ctx.rest ----------
+const bridge = window.__COSTELLAZIONE_TRASPORTO__
+assert.equal(typeof bridge.authedFetch, 'function')
+chiamate.length = 0
+const EVENTI = [
+  { tipo: 'passaggi', citazioni: [{ n: 1, titolo: 'Alfa', id: 'g1/alfa' }], tempo_recupero: 1 },
+  { tipo: 'pezzo', t: 'È' },
+  { tipo: 'attesa', s: 2 },
+  { tipo: 'fine', secondi: 2.5, modello: 'prova' }
+]
+risponde = async percorso => (percorso === '/pagina/domanda' ? { ok: true, eventi: EVENTI } : { ok: true, segno: percorso })
 
-console.log('OK desktop: palette, pagina, stato da /stato, aggiornamento su richiesta, errori, inglese, pulizia')
+r = await bridge.authedFetch(`${NS}/pagina/stato`, { method: 'GET' })
+assert.deepEqual(chiamate[0], { percorso: '/pagina/stato', opzioni: { method: 'GET', timeoutMs: 60000 } }, 'GET: percorso relativo al namespace, sessanta secondi')
+assert.equal(r.ok, true); assert.equal(r.status, 200)
+assert.deepEqual(await r.json(), { ok: true, segno: '/pagina/stato' })
+assert.equal(await r.text(), '{"ok":true,"segno":"/pagina/stato"}', 'text() coerente con json()')
+assert.ok((await r.blob()).size > 0)
+
+r = await bridge.authedFetch(`${NS}/pagina/riscalda`, { method: 'POST', keepalive: true })
+assert.deepEqual(chiamate[1], { percorso: '/pagina/riscalda', opzioni: { method: 'POST', timeoutMs: 60000 } }, 'POST senza corpo')
+
+r = await bridge.authedFetch(`${NS}/pagina/cerca`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domanda: 'alfa' }) })
+assert.deepEqual(chiamate[2], { percorso: '/pagina/cerca', opzioni: { method: 'POST', body: { domanda: 'alfa' }, timeoutMs: 60000 } }, 'POST: il corpo JSON diventa oggetto')
+
+r = await bridge.authedFetch(`${NS}/pagina/chiedi`, { method: 'POST', body: JSON.stringify({ domanda: 'che cosa dice alfa?' }) })
+assert.deepEqual(chiamate[3], { percorso: '/pagina/domanda', opzioni: { method: 'POST', body: { domanda: 'che cosa dice alfa?' }, timeoutMs: 180000 } },
+  'la chat va a /pagina/domanda in un colpo solo, col tempo della chat')
+assert.equal(r.ok, true)
+const lettore = r.body.getReader()
+const primo = await lettore.read()
+const secondo = await lettore.read()
+assert.equal(primo.done, false); assert.equal(secondo.done, true, 'una lettura sola, poi done')
+assert.equal(decodi(primo.value),
+  'event: passaggi\ndata: {"citazioni":[{"n":1,"titolo":"Alfa","id":"g1/alfa"}],"tempo_recupero":1}\n\n' +
+  'event: pezzo\ndata: {"t":"È"}\n\nevent: attesa\ndata: {"s":2}\n\n' +
+  'event: fine\ndata: {"secondi":2.5,"modello":"prova"}\n\n',
+  'gli eventi in un UNICO blocco SSE, nello stesso ordine, nel formato della pagina')
+assert.deepEqual(await r.json(), { ok: true, eventi: EVENTI })
+
+// un backend che dice ok: false sulla chat diventa l'evento errore nel flusso, come nel SSE vero
+risponde = async () => ({ ok: false, errore: 'RuntimeError: motore giù' })
+r = await bridge.authedFetch(`${NS}/pagina/chiedi`, { method: 'POST', body: JSON.stringify({ domanda: 'x' }) })
+assert.equal(r.ok, true)
+assert.equal(decodi((await r.body.getReader().read()).value), 'event: errore\ndata: {"errore":"RuntimeError: motore giù"}\n\n')
+
+// ctx.rest che lancia: Response non ok, json con l'errore, testo coerente, mai una rejection
+risponde = async () => { throw new Error('HTTP 500: Internal Server Error') }
+r = await bridge.authedFetch(`${NS}/pagina/cerca`, { method: 'POST', body: JSON.stringify({ domanda: 'x' }) })
+assert.equal(r.ok, false); assert.equal(r.status, 500)
+assert.deepEqual(await r.json(), { ok: false, errore: 'HTTP 500: Internal Server Error' })
+assert.equal(await r.text(), '{"ok":false,"errore":"HTTP 500: Internal Server Error"}')
+assert.ok((await r.blob()).size > 0, 'blob() risolve, non rifiuta')
+
+// i file delle note: in Desktop non c'è il download, e nessuna chiamata parte
+const primaFile = chiamate.length
+r = await bridge.authedFetch(`${NS}/pagina/file?percorso=raw%2Flibro.md`)
+assert.equal(r.ok, false); assert.equal(r.status, 501)
+assert.equal((await r.json()).ok, false); assert.ok(typeof (await r.json()).errore === 'string')
+assert.equal(chiamate.length, primaFile, 'per i file nessuna chiamata')
+
+// fuori dal namespace del plugin: rifiutato, senza chiamata
+r = await bridge.authedFetch('/api/sessions', {})
+assert.equal(r.ok, false); assert.equal(r.status, 404)
+assert.equal(chiamate.length, primaFile)
+
+// ---------- 11. Pulizia: dispose, bridge rimosso, risposte tardive ----------
+const renderPagina = pagina().render
+const coda = []
+risponde = percorso => new Promise(r => { coda.push({ percorso, r }) })
+albero = rendi()                                   // tab Stato (dallo scenario inglese)
+premi(albero, 'Aggiorna')                          // lettura dello stato in corso
+albero = vai(albero, 'Costellazione')              // tab della mappa: la pagina c'è già
+premi(albero, 'Ricarica')                          // rilettura della pagina in corso
+albero = rendi()
+assert.equal(iframe(albero)?.props.srcDoc, HTML, 'durante la rilettura la pagina resta visibile')
+const letture = chiamate.length
+assert.deepEqual(chiamate.slice(-2).map(c => c.percorso), ['/stato', '/pagina/integra'])
+for (const fn of dispose) fn()                     // l'host scarica il plugin (disable, reload)
+assert.equal(area('routes').length, 0, 'le contribuzioni sono tolte')
+assert.equal(window.__COSTELLAZIONE_TRASPORTO__, undefined, 'il bridge è rimosso da window')
+coda.forEach(({ percorso, r: risolvi }) => risolvi(percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO))
+await tick()                                       // le due letture in corso arrivano dopo il dispose
+albero = renderizza(renderPagina())
+assert.ok(testo(albero).includes('Preparo la costellazione') && iframe(albero) === null, 'la pagina è azzerata e la risposta tardiva non si applica')
+assert.equal(chiamate.length, letture, 'nessuna lettura dopo il dispose')
+premi(albero, 'Stato')                             // qui la vista dello stato si rimonta solo per guardarlo: la sua lettura resta in sospeso
+albero = renderizza(renderPagina())
+assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C:/Users/esempio/second-brain') && !testo(albero).includes('costellazione.toml'),
+  'lo stato è azzerato e la sua risposta tardiva non si applica')
+
+console.log('OK desktop: palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, inglese, pulizia')
