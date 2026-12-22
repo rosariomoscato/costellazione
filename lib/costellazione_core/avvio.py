@@ -236,8 +236,9 @@ def comandi_guida(cartella, collezione, qmd_ok, server_ok, node_ok, piattaforma=
     return comandi
 
 
-def aggiorna_indice(qmd, env, riga=None, cartella_lavoro=None, timeout=3600):
-    """``qmd update`` (e ``qmd embed`` se servono vettori), riga per riga. Ritorna ok, le ultime righe, il codice."""
+def aggiorna_indice(qmd, env, riga=None, cartella_lavoro=None, timeout=3600, vettori=True):
+    """``qmd update`` (e ``qmd embed`` se servono vettori, a meno che ``vettori`` sia falso), riga per riga.
+    Ritorna ok, le ultime righe, il codice e ``vettori``: se l'output di QMD chiede vettori."""
     import subprocess
 
     def lancia(argomenti):
@@ -254,7 +255,11 @@ def aggiorna_indice(qmd, env, riga=None, cartella_lavoro=None, timeout=3600):
     inizio = time.time()
     righe, codice = lancia(["update"])
     secondi = {"update": round(time.time() - inizio)}
-    if codice == 0 and any("need vectors" in r or "qmd embed" in r for r in righe):   # solo l'output di qmd: le righe nostre passano dal callback
+    mancano = codice == 0 and any("need vectors" in r or "qmd embed" in r for r in righe)   # solo l'output di qmd: le righe nostre passano dal callback
+    if mancano and not vettori:
+        if riga:
+            riga("→ schede senza vettori: per la ricerca semantica completa calcolali dalla dashboard (qui resta il solo indice testuale)")
+    if mancano and vettori:
         if riga:
             riga("→ qmd embed: calcolo i vettori (su una macchina senza GPU può metterci molto)…")
             riga("  (il numero di \"hash\" detto da QMD non sono documenti: quello vero è nell'ultima riga, \"Embedded … from N documents\")")
@@ -264,4 +269,5 @@ def aggiorna_indice(qmd, env, riga=None, cartella_lavoro=None, timeout=3600):
         secondi["embed"] = round(time.time() - inizio)
         if riga:
             riga(f"  vettori calcolati in {durata(secondi['embed'])}")
-    return {"ok": codice == 0, "codice": codice, "righe": righe[-60:], "secondi": secondi}
+    return {"ok": codice == 0, "codice": codice, "righe": righe[-60:], "secondi": secondi,
+            "vettori": mancano and not (vettori and codice == 0)}      # calcolati e riusciti: non mancano più

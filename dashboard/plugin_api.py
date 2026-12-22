@@ -327,6 +327,13 @@ def _consuma(chiave, tipo):
     return fine, dati[1:]
 
 
+def _reinserisci(gettone, fine, dati):
+    """Una conferma consumata per un ostacolo passeggero (indice occupato, mappa in costruzione) torna spendibile."""
+    with _lock_import:
+        if fine > time.monotonic() and len(_importazioni) < 16:
+            _importazioni[gettone] = (fine, dati)
+
+
 def _piano_aggiornamento(creazione, c, base):
     """L'anteprima per un archivio già creato: che cosa c'e' da aggiungere o riscrivere. Ritorna (risposta, firma)."""
     if creazione.leggi_stato(base) is None:
@@ -366,7 +373,7 @@ def prepara_brain(c: NuovoBrain):
 @router.post('/brain/aggiorna')
 def aggiorna_brain(c: ConfermaBrain):
     """Aggiorna un archivio creato da Costellazione: solo le fonti nuove o cambiate, mai cancellazioni.
-    L'indice QMD non viene toccato: lo si aggiorna dalla dashboard."""
+    L'indice di ricerca non viene toccato: la risposta dice se, dopo, si puo' aggiornare o attivare, su conferma."""
     creazione = _modulo_installato("creazione")
     try:
         fine, (scelta, firma) = _consuma(c.gettone, 'aggiorna')
@@ -389,6 +396,13 @@ def aggiorna_brain(c: ConfermaBrain):
                 raise ValueError('Troppe fonti per la modalità intelligente: scegli Rapida')
             analisi = creazione.compila(docs, _api_nucleo().cliente, esistenti=esistenti)
         esito = creazione.aggiorna(base, piano, analisi, esistenti=esistenti)
+        stato = creazione.leggi_stato(base) or {}
+        indice = gettone_indice = None       # dopo un aggiornamento l'indice di ricerca si tocca solo su conferma
+        if esito['nuove'] or esito['modificate'] or esito['temi']:
+            if stato.get('collezione'):
+                indice, gettone_indice = 'aggiorna', _conserva(('indice-aggiorna', base, stato['collezione']))
+            else:
+                indice, gettone_indice = 'attiva', _conserva(('indice', base, int(stato.get('ultimo') or 0)))
         with _PAGINA_SERRATURA:
             _PAGINA.update(firma=None, html=None)
         if attiva:
@@ -396,7 +410,7 @@ def aggiorna_brain(c: ConfermaBrain):
                 if _MAPPA['stato'] != 'in_corso':
                     _MAPPA.update(stato='ferma', dati=None, errore=None, fatto=0, totale=0)
         uso = analisi[2] if analisi else {}
-        return dict(ok=True, cartella=str(base), modo='aggiorna', **esito, indice='da aggiornare dalla dashboard',
+        return dict(ok=True, cartella=str(base), modo='aggiorna', **esito, indice=indice, gettone_indice=gettone_indice,
                     modello=uso.get('modello'), provider=uso.get('provider'),
                     token_in=uso.get('token_in'), token_out=uso.get('token_out'))
     except (OSError, ValueError) as e:
@@ -427,23 +441,42 @@ def crea_brain(c: ConfermaBrain):
 def attiva_brain(c: ConfermaBrain):
     """Solo su ulteriore conferma: nuova collezione, mai update/embed globale."""
     with _INDICE_SERRATURA:
-        if _INDICE['stato'] == 'in_corso':
-            return dict(ok=False, errore='QMD occupato: riprova al termine.')
-        with _MAPPA_SERRATURA:
-            if _MAPPA['stato'] == 'in_corso':
-                return dict(ok=False, errore='Mappa in costruzione: riprova al termine.')
-        return _attiva_indice(c.gettone)
+        indice_occupato = _INDICE['stato'] == 'in_corso'
+    if indice_occupato:
+        return dict(ok=False, errore='QMD occupato: riprova al termine.')
+    with _MAPPA_SERRATURA:
+        mappa_occupata = _MAPPA['stato'] == 'in_corso'
+    if mappa_occupata:
+        return dict(ok=False, errore='Mappa in costruzione: riprova al termine.')
+    return _attiva_indice(c.gettone)      # senza serrature tenute: _salva_radice ricontrolla la mappa
+
+
+def _rimuovi_collezione(qmd, opzioni, nome):
+    import subprocess
+    try:
+        subprocess.run(qmd['comando'] + ['collection', 'remove', nome], **opzioni)
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
 
 
 def _attiva_indice(gettone):
+    """In ordine: la raccolta in QMD, poi l'archivio che la ricorda, poi la configurazione. Se un passo fallisce
+    i precedenti si annullano. Un rifiuto definitivo (conferma scaduta, archivio non piu' come la conferma lo ha
+    lasciato) e' detto come tale e la conferma non torna spendibile."""
     import secrets
     import subprocess
     avvio = _nucleo().avvio
+    creazione = _modulo_installato("creazione")
+    qmd = avvio.trova_qmd(_casa())      # prima di consumare: un QMD assente non deve spendere la conferma
+    if not qmd['ok']:
+        return dict(ok=False, errore='QMD non installato. Archivio conservato.')
     try:
         fine, (base, numero) = _consuma(gettone, 'indice')
-        qmd = avvio.trova_qmd(_casa())
-        if not qmd['ok']:
-            return dict(ok=False, errore='QMD non installato. Archivio conservato.')
+    except ValueError as e:
+        return dict(ok=False, errore=str(e)[:250], definitiva=True)
+    dati = ('indice', base, numero)
+    try:
         wiki = base/'wiki'/'documenti'
         if wiki.resolve(strict=True) != wiki or len(list(wiki.glob('*.md'))) != numero:
             raise ValueError('Archivio modificato')
@@ -451,36 +484,50 @@ def _attiva_indice(gettone):
             doc = wiki/f'doc-{i+1:03}.md'
             if doc.resolve(strict=True) != doc or not doc.is_file():
                 raise ValueError('Articolo non valido')
+    except (OSError, ValueError) as e:      # l'archivio non e' come la conferma lo ha lasciato: ritentare non serve
+        return dict(ok=False, errore='Attivazione non completata. Archivio conservato. '+type(e).__name__, definitiva=True)
+    nome = opzioni = None
+    try:
         nome = 'brain-'+secrets.token_hex(6)
         cmd = qmd['comando']+['collection','add',str(base),'--name',nome,'--mask','wiki/documenti/*.md']
         opzioni = dict(env=avvio.ambiente_qmd(_api_nucleo()), cwd=_casa(),
                        capture_output=True, timeout=90, check=True)
         subprocess.run(cmd, **opzioni)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
+        _reinserisci(gettone, fine, dati)
         return dict(ok=False, errore='Attivazione non completata. Archivio conservato. '+type(e).__name__)
-
-    # La mappa può essere partita durante l'add. Compensare solo un add riuscito.
+    try:
+        precedente = creazione.segna_collezione(base, nome)
+    except (OSError, ValueError) as e:
+        tolta = _rimuovi_collezione(qmd, opzioni, nome)      # se non si toglie, non si fa ritentare: si segnala
+        if tolta:
+            _reinserisci(gettone, fine, dati)
+        return dict(ok=False, errore='Attivazione non completata. Archivio conservato. '+type(e).__name__
+                    + ('' if tolta else f' Verifica manualmente la rimozione della collezione QMD {nome}.'))
+    # La mappa può essere partita durante l'add. Se la configurazione non si salva, si torna indietro.
     try:
         esito = _salva_radice(str(base), nome)
-        if esito['ok']:
-            return dict(esito, collezione=nome)
     except Exception:
         esito = dict(ok=False, errore='Configurazione non salvata. Archivio conservato.')
-    try:
-        subprocess.run(qmd['comando'] + ['collection', 'remove', nome], **opzioni)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return dict(ok=False, errore=f'Attivazione fallita. Archivio conservato. Verifica manualmente la rimozione della collezione QMD {nome}.')
-    with _lock_import:
-        if fine > time.monotonic() and len(_importazioni) < 16:
-            _importazioni[gettone] = (fine, ('indice', base, numero))
-    return esito
+    if esito['ok']:
+        return dict(esito, collezione=nome)
+    tolta = _rimuovi_collezione(qmd, opzioni, nome)
+    verificare = '' if tolta else f' Verifica manualmente la rimozione della collezione QMD {nome}.'
+    if tolta:
+        try:
+            creazione.ripristina_stato(base, precedente)
+        except OSError:
+            tolta, verificare = False, f" Verifica manualmente lo stato dell'archivio (raccolta {nome})."
+    if tolta:                      # solo a annullo completo la conferma torna spendibile
+        _reinserisci(gettone, fine, dati)
+    return dict(ok=False, errore=esito.get('errore', 'Attivazione fallita. Archivio conservato.')+verificare)
 
 
 class Collezione(BaseModel):
     collezione: str
 
 
-_INDICE = {"stato": "ferma", "righe": [], "errore": None}
+_INDICE = {"stato": "ferma", "righe": [], "errore": None, "secondi": None, "vettori": None}
 _INDICE_SERRATURA = threading.Lock()
 _VERSIONI_QMD = {}
 
@@ -595,15 +642,15 @@ def indicizza():
     with _INDICE_SERRATURA:
         if _INDICE["stato"] == "in_corso":
             return {"ok": True, "stato": "in_corso"}
-        _INDICE.update(stato="in_corso", righe=[], errore=None, secondi=None)
+        _INDICE.update(stato="in_corso", righe=[], errore=None, secondi=None, vettori=None)
     threading.Thread(target=_indice_lavoro, daemon=True).start()
     return {"ok": True, "stato": "in_corso"}
 
 
-def _indice_lavoro():
+def _indice_lavoro(vettori=True):
     try:
         api = _api_nucleo()
-        avvio = _nucleo().avvio
+        avvio = _modulo_installato("avvio")     # dal file: il gateway ricarica dashboard/ ma non lib/
         qmd = avvio.trova_qmd(casa=_casa())
         if not qmd["ok"]:
             raise RuntimeError("QMD non trovato: installalo con i comandi qui sopra, poi ripremi Indicizza")
@@ -613,14 +660,58 @@ def _indice_lavoro():
                 _INDICE["righe"] = (_INDICE["righe"] + [testo])[-80:]
 
         esito = avvio.aggiorna_indice(qmd, avvio.ambiente_qmd(api), riga=riga,
-                                      cartella_lavoro=(_casa() / "tools" / "qmd") if qmd["locale"] else None)
+                                      cartella_lavoro=(_casa() / "tools" / "qmd") if qmd["locale"] else None, vettori=vettori)
         with _INDICE_SERRATURA:
             _INDICE.update(stato="pronta" if esito["ok"] else "errore",
                            errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}",
-                           secondi=esito.get("secondi"))
+                           secondi=esito.get("secondi"), vettori=esito.get("vettori"))
     except Exception as e:
         with _INDICE_SERRATURA:
             _INDICE.update(stato="errore", errore=f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
+
+
+@router.post("/brain/indice")
+def indice_brain(c: ConfermaBrain):
+    """Su conferma esplicita aggiorna l'indice di ricerca di un archivio attivato: solo ``qmd update`` (tutte le
+    raccolte registrate), mai i vettori. Lavoro in background: l'esito arriva da ``GET /indicizza``."""
+    import re
+    import subprocess
+    with _INDICE_SERRATURA:
+        occupato = _INDICE["stato"] == "in_corso"
+    if occupato:
+        return dict(ok=False, errore="Indice occupato: riprova al termine.")
+    try:
+        fine, (base, nome) = _consuma(c.gettone, "indice-aggiorna")
+    except ValueError as e:
+        return dict(ok=False, errore=str(e)[:250], definitiva=True)      # scaduta: ritentare non serve
+    dati = ("indice-aggiorna", base, nome)
+    avvio = _nucleo().avvio
+    qmd = avvio.trova_qmd(_casa())
+    if not qmd["ok"]:
+        _reinserisci(c.gettone, fine, dati)
+        return dict(ok=False, errore="QMD non installato: indice non aggiornato.")
+    try:
+        r = subprocess.run(qmd["comando"] + ["collection", "list"], capture_output=True, text=True, errors="replace",
+                           timeout=60, check=False, env=avvio.ambiente_qmd(_api_nucleo()), cwd=_casa())
+        elenco = (r.stdout or "") + (r.stderr or "")
+    except (OSError, subprocess.SubprocessError):
+        _reinserisci(c.gettone, fine, dati)
+        return dict(ok=False, errore="QMD non risponde: indice non aggiornato. Riprova.")
+    letto = r.returncode == 0 and ("Collections" in elenco or "No collections found" in elenco)
+    if not letto:      # elenco non letto: sulla raccolta non si conclude nulla
+        _reinserisci(c.gettone, fine, dati)
+        return dict(ok=False, errore="QMD non risponde: indice non aggiornato. Riprova.")
+    if not re.search(r"(?m)^\s*" + re.escape(nome) + r"\s*\(", elenco):      # la raccolta dell'archivio non c'e' piu'
+        stato = _modulo_installato("creazione").leggi_stato(base) or {}
+        return dict(ok=False, errore="La raccolta QMD di questo archivio non c'e' piu': aggiungila di nuovo.", attiva=True,
+                    gettone=_conserva(("indice", base, int(stato.get("ultimo") or 0))))
+    with _INDICE_SERRATURA:
+        if _INDICE["stato"] == "in_corso":        # partito mentre QMD rispondeva
+            _reinserisci(c.gettone, fine, dati)
+            return dict(ok=False, errore="Indice occupato: riprova al termine.")
+        _INDICE.update(stato="in_corso", righe=[], errore=None, secondi=None, vettori=None)
+    threading.Thread(target=_indice_lavoro, kwargs={"vettori": False}, daemon=True).start()
+    return dict(ok=True, stato="in_corso")
 
 
 @router.get("/indicizza")

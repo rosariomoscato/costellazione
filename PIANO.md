@@ -40,7 +40,7 @@
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
 | 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
-| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati, installati nell'app e collaudati da Ros nell'app reale il 22/12. Restano: attivazione QMD di un archivio di prova dall'app, aggiornamento dell'indice QMD dopo un aggiornamento, ricerca con il mouse, palette, italiano, spia nella barra di stato, scarico dei file (elenco in `STATO.md`) | 21/12/2026 - |
+| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati, installati nell'app e collaudati da Ros nell'app reale il 22/12. Restano: collaudo nell'app dell'indice di ricerca dopo un aggiornamento (sviluppato e provato sul gateway il 22/12 sera), palette, italiano, spia nella barra di stato, scarico dei file (elenco in `STATO.md`) | 21/12/2026 - |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
 
@@ -104,7 +104,11 @@ Prima collaudare Rapida e Intelligente nell’app su archivi di prova. Poi confr
 
 Criterio di accettazione: aggiungendo tre fonti a un archivio di 500, elaborare le tre nuove e aggiornare solo gli articoli interessati. Una seconda esecuzione senza modifiche non deve produrre duplicati né chiamate al modello.
 
-Stato (22/12, pomeriggio): implementata nel nucleo, nelle rotte e in Desktop e provata in automatico (`tests/incrementale.py` 22/22, `tests/incrementale_api.py` 13/13): una fonte nuova fra 125 invariate viene elaborata da sola; una seconda esecuzione senza modifiche non scrive e non chiama il modello. La prova con 500 fonti non è stata fatta. Con il modello reale (GLM-5.4) il tema nuovo ha collegato due fonti all'articolo già presente segnalando l'orario in conflitto. Collaudata da Ros nell'app reale il 22/12 (creazione intelligente e aggiornamento con una fonte nuova e una modificata) e pubblicata nel commit `a51aabf`. Restano la prova con 500 fonti e l'aggiornamento dell'indice QMD dopo un aggiornamento.
+Stato (22/12, pomeriggio): implementata nel nucleo, nelle rotte e in Desktop e provata in automatico (`tests/incrementale.py` 22/22, `tests/incrementale_api.py` 13/13): una fonte nuova fra 125 invariate viene elaborata da sola; una seconda esecuzione senza modifiche non scrive e non chiama il modello. La prova con 500 fonti non è stata fatta. Con il modello reale (GLM-5.4) il tema nuovo ha collegato due fonti all'articolo già presente segnalando l'orario in conflitto. Collaudata da Ros nell'app reale il 22/12 (creazione intelligente e aggiornamento con una fonte nuova e una modificata) e pubblicata nel commit `a51aabf`. Restano la prova con 500 fonti. L'indice di ricerca dopo un aggiornamento è sviluppato il 22/12 sera (paragrafo seguente).
+
+#### Indice di ricerca dopo un aggiornamento: sviluppato il 22 dicembre 2026, sera
+
+Dopo un aggiornamento il rapporto offre, su conferma esplicita, **Aggiorna l'indice di ricerca** per un archivio già aggiunto a QMD (solo `qmd update`, mai i vettori, lavoro in background con esito riportato) oppure **Aggiungi a QMD e apri** per un archivio mai attivato. L'archivio ricorda la propria raccolta nel suo stato; l'attivazione scrive in ordine e si annulla a ritroso se un passo fallisce. Revisione indipendente in due passaggi, prova sul gateway reale con QMD isolato. Resta il collaudo nell'app (elenco in `STATO.md`).
 
 ### Fase 4: pubblicazione (2-3 giorni)
 

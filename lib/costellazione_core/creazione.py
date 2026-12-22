@@ -300,9 +300,31 @@ def leggi_stato(base):
             return None  # il nome della scheda finisce in un percorso: solo il formato doc-NNN
         if stato.get('fonti_dir') is not None and not isinstance(stato['fonti_dir'], str):
             return None
+        if "collezione" in stato and not (isinstance(stato["collezione"], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", stato["collezione"])):
+            stato["collezione"] = None  # finisce in un comando di QMD: solo lettere, numeri, - e _
         return stato
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def segna_collezione(base, nome):
+    """L'archivio ricorda la raccolta QMD creata per lui (``nome`` None: la dimentica).
+    Ritorna lo stato com'era, per annullare."""
+    stato = leggi_stato(base)
+    if stato is None:
+        raise ValueError('Archivio non leggibile')
+    precedente = dict(stato)
+    if nome is None:
+        stato.pop('collezione', None)
+    else:
+        stato['collezione'] = nome
+    _scrivi_stato(base, stato)
+    return precedente
+
+
+def ripristina_stato(base, stato):
+    """Remette lo stato com'era (una raccolta segnata e poi non configurata)."""
+    _scrivi_stato(base, stato)
 
 
 def crea(base, documenti, analisi=None, fonti_dir=None):
@@ -386,7 +408,8 @@ def aggiorna(base, piano, analisi=None, esistenti=None):
         registro[rel].pop('assente', None)
     if not nuove and not modificate:
         if tornate:
-            _scrivi_stato(base, dict(versione=1, fonti_dir=str(piano['fonti']), ultimo=stato['ultimo'], fonti=registro))
+            _scrivi_stato(base, dict(versione=1, fonti_dir=str(piano['fonti']), ultimo=stato['ultimo'], fonti=registro,
+                                   collezione=stato.get('collezione')))
         return rapporto
     docs = nuove + [m['doc'] for m in modificate]
     numeri = [stato['ultimo'] + 1 + i for i in range(len(nuove))] + [int(m['scheda'][4:]) for m in modificate]
@@ -419,7 +442,8 @@ def aggiorna(base, piano, analisi=None, esistenti=None):
         p.write_text(_tema(titolo, testo, ids, conflitto, docs, numeri, esistenti), encoding='utf-8')
     for rel in assenti:
         registro.setdefault(rel, {})['assente'] = True
-    _scrivi_stato(base, dict(versione=1, fonti_dir=str(piano['fonti']), ultimo=successivo, fonti=registro))
+    _scrivi_stato(base, dict(versione=1, fonti_dir=str(piano['fonti']), ultimo=successivo, fonti=registro,
+                             collezione=stato.get('collezione')))
     rapporto['temi'] = successivo - stato['ultimo'] - len(nuove)
     return rapporto
 

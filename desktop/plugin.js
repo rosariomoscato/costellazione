@@ -72,8 +72,15 @@ const TESTI = {
       riepilogoAggiorna: 'Aggiornamento di un archivio esistente', nuove: 'nuove', modificate: 'modificate',
       daRivedere: 'di cui da rivedere a mano', invariate: 'invariate', scomparse: 'scomparse (schede conservate)',
       nessuna: 'Nessuna novità: tutte le fonti sono già nell’archivio.',
-      confermaAggiorna: 'Vengono aggiunte le schede delle fonti nuove e riscritte quelle cambiate, salvo quelle modificate a mano. Nulla viene cancellato. L’indice QMD non cambia: aggiornalo dalla dashboard.',
-      aggiornato: 'Archivio aggiornato. Per rendere cercabili le schede nuove o cambiate, aggiorna l’indice QMD dalla dashboard.',
+      confermaAggiorna: 'Vengono aggiunte le schede delle fonti nuove e riscritte quelle cambiate, salvo quelle modificate a mano. Nulla viene cancellato. L’indice di ricerca si aggiorna dopo, solo su tua conferma.',
+      aggiornato: 'Archivio aggiornato. Per rendere cercabili le schede nuove o cambiate, aggiorna l’indice di ricerca: QMD rilegge tutte le raccolte registrate, senza calcolare i vettori.',
+      aggiornatoDaAttivare: 'Archivio aggiornato. Per rendere cercabili le schede, aggiungi questo archivio a QMD: Costellazione cambierà archivio anche nella dashboard. Solo indice testuale, senza vettori.',
+      aggiornatoIndiceIgnoto: 'Archivio aggiornato. Per rendere cercabili le schede nuove o cambiate, aggiorna l’indice QMD dalla dashboard.',
+      aggiornaIndice: 'Aggiorna l’indice di ricerca', indiceInCorso: 'Aggiorno l’indice di ricerca…',
+      indiceAggiornato: (secondi, vettori) => `Indice di ricerca aggiornato in ${secondi} s.` + (vettori ? ' Alcune schede non hanno vettori: per la ricerca semantica completa calcolali dalla dashboard.' : ''),
+      indiceErrore: 'Indice di ricerca non aggiornato', indiceTimeout: 'sta impiegando troppo: verifica dalla dashboard.',
+      indiceRicaricato: 'il servizio è stato ricaricato durante il lavoro: verifica dalla dashboard.',
+      aggiornatoIndiceFatto: 'Archivio aggiornato e indice di ricerca aggiornato: le schede nuove sono cercabili.',
       attesa: 'Operazione in corso…', salva: 'Salva cartella', annulla: 'Annulla',
       avviso: 'Conferma solo per un agente su questo dispositivo. La cartella cambia anche nella dashboard. L’indice QMD non cambia: verifica la collezione prima di cercare.',
       errore: 'Cartella non salvata', fatto: 'Cartella salvata. Verifica la collezione QMD nella dashboard.' },
@@ -138,8 +145,15 @@ const TESTI = {
       riepilogoAggiorna: 'Update of an existing archive', nuove: 'new', modificate: 'changed',
       daRivedere: 'of which edited by hand', invariate: 'unchanged', scomparse: 'missing (cards kept)',
       nessuna: 'Nothing new: every source is already in the archive.',
-      confermaAggiorna: 'Cards are added for new sources and rewritten for changed ones, except those edited by hand. Nothing is deleted. The QMD index is unchanged: refresh it from the dashboard.',
-      aggiornato: 'Archive updated. To make new or changed cards searchable, refresh the QMD index from the dashboard.',
+      confermaAggiorna: 'Cards are added for new sources and rewritten for changed ones, except those edited by hand. Nothing is deleted. The search index is updated afterwards, only on your confirmation.',
+      aggiornato: 'Archive updated. To make new or changed cards searchable, update the search index: QMD re-indexes every registered collection, without computing vectors.',
+      aggiornatoDaAttivare: 'Archive updated. To make the cards searchable, add this archive to QMD: Costellazione will switch the dashboard too. Text index only, no embeddings.',
+      aggiornatoIndiceIgnoto: 'Archive updated. To make new or changed cards searchable, refresh the QMD index from the dashboard.',
+      aggiornaIndice: 'Update search index', indiceInCorso: 'Updating the search index…',
+      indiceAggiornato: (secondi, vettori) => `Search index updated in ${secondi} s.` + (vettori ? ' Some cards have no vectors: compute them from the dashboard for full semantic search.' : ''),
+      indiceErrore: 'Search index not updated', indiceTimeout: 'is taking too long: check it from the dashboard.',
+      indiceRicaricato: 'the service was reloaded during the work: check it from the dashboard.',
+      aggiornatoIndiceFatto: 'Archive updated and search index updated: the new cards are searchable.',
       attesa: 'Working…', salva: 'Save folder', annulla: 'Cancel',
       avviso: 'Confirm only for an agent on this device. This also changes the dashboard folder. The QMD index is unchanged: check the collection before searching.',
       errore: 'Folder not saved', fatto: 'Folder saved. Check the QMD collection in the dashboard.' },
@@ -194,6 +208,8 @@ const $mappa = atom(INIZIALE_MAPPA())  // la tab Costellazione
 const $tab = atom(TAB_COSTELLAZIONE)
 let lettura = 0          // numero della lettura dello stato più recente: una risposta più vecchia non si applica
 let letturaPagina = 0    // idem per la pagina grande
+let letturaIndice = 0    // il controllo periodico dello stato dell'indice: una risposta più vecchia non si applica
+let timerIndice = null
 
 const traduttore = ctx => (chiave, ...args) => {
   const i18n = ctx.i18n
@@ -377,11 +393,46 @@ function pannelloErrore(titolo, descrizione, t, leggi) {
 const $scelta = atom({})
 
 // La concessione del picker non modifica il TOML. Scriviamo solo dopo conferma.
+// L'indice di ricerca dopo un aggiornamento: la conferma, poi lo stato letto ogni secondo finché QMD non ha finito.
+async function aggiornaIndice(ctx, scelta, attuale, tr) {
+  const r = await ctx.rest('/brain/indice', { method: 'POST', body: { gettone: scelta.aggiornato.gettone_indice }, timeoutMs: 120000 })
+  if (!attuale()) return
+  if (!r?.ok) {      // rifiutato (indice occupato, QMD non risponde, raccolta scomparsa): rapporto e conferma restano
+    const diNuovo = Boolean(r?.attiva && r.gettone)
+    const chiuso = Boolean(r?.definitiva) && !diNuovo      // definitivo (conferma scaduta): il bottone non resta
+    $scelta.set({ aggiornato: { ...scelta.aggiornato, indice: diNuovo ? 'attiva' : chiuso ? null : scelta.aggiornato.indice,
+                                gettone_indice: diNuovo ? r.gettone : chiuso ? undefined : scelta.aggiornato.gettone_indice },
+                  errore: true, titoloErrore: tr('indiceErrore'), dettaglio: motivo(r) })
+    return
+  }
+  letturaIndice += 1
+  const nr = letturaIndice
+  $scelta.set({ aggiornato: scelta.aggiornato, indiceInCorso: true })
+  const guarda = tentativi => {
+    timerIndice = setTimeout(async () => {
+      if (nr !== letturaIndice || !$scelta.get().indiceInCorso) return      // chiuso o ricaricato: nessuna lettura
+      let s = null
+      try { s = await ctx.rest('/indicizza', { timeoutMs: 30000 }) } catch (e) { s = null }
+      if (nr !== letturaIndice) return                       // il risultato non si applica
+      const ora = $scelta.get()
+      if (!ora.indiceInCorso) return
+      const archivio = { ...ora.aggiornato, gettone_indice: undefined, indice: null }
+      if (s?.stato === 'pronta') { $scelta.set({ aggiornato: archivio, fatto: 'indiceAggiornato', secondi: s.secondi?.update ?? '—', vettori: Boolean(s.vettori) }); return }
+      const fallito = dettaglio => $scelta.set({ aggiornato: archivio, errore: true, titoloErrore: tr('indiceErrore'), dettaglio })
+      if (s?.stato === 'errore') { fallito(motivo(s)); return }
+      if (s?.stato === 'ferma') { fallito(tr('indiceRicaricato')); return }      // il servizio è stato ricaricato: il lavoro è perduto
+      if (tentativi <= 0) { fallito(tr('indiceTimeout')); return }
+      guarda(tentativi - 1)
+    }, 1000)
+  }
+  guarda(900)      // un quarto d'ora al massimo
+}
+
 function Selettore({ ctx }) {
   const t = usePluginI18n(ID)
   const scelta = useValue($scelta)
   if (!ctx.files?.requestFolder || !ctx.rest) return null
-  const tr = id => t('scelta.' + id)
+  const tr = (id, ...args) => t('scelta.' + id, ...args)
   const scegli = async azione => {
     if ($scelta.get().occupato) return
     const inCorso = { occupato: true }
@@ -425,8 +476,18 @@ function Selettore({ ctx }) {
         if ($tab.get() === TAB_COSTELLAZIONE) void leggiPagina(ctx)
         return
       }
-      if (azione === 'attiva') await post('/brain/attiva', { gettone: scelta.archivio.gettone })
-      else await post('/impostazioni/cartella', { cartella: scelta.percorso })
+      if (azione === 'aggiornaIndice') { await aggiornaIndice(ctx, scelta, attuale, tr); return }
+      if (azione === 'attiva') {
+        const r = await ctx.rest('/brain/attiva', { method: 'POST', body: { gettone: scelta.archivio?.gettone ?? scelta.aggiornato?.gettone_indice }, timeoutMs: 120000 })
+        if (!attuale()) return
+        if (!r?.ok && scelta.aggiornato) {      // da un rapporto di aggiornamento l'esito resta qui: definitivo o da riprovare
+          const chiuso = Boolean(r.definitiva)
+          $scelta.set({ aggiornato: { ...scelta.aggiornato, indice: chiuso ? null : scelta.aggiornato.indice, gettone_indice: chiuso ? undefined : scelta.aggiornato.gettone_indice },
+                        errore: true, titoloErrore: '', dettaglio: motivo(r) })
+          return
+        }
+        if (!r?.ok || !r.cartella) throw new Error(motivo(r))
+      } else await post('/impostazioni/cartella', { cartella: scelta.percorso })
       if (!attuale()) return
       letturaPagina += 1
       $mappa.set(INIZIALE_MAPPA())
@@ -434,7 +495,9 @@ function Selettore({ ctx }) {
       await leggiStato(ctx)
       if ($tab.get() === TAB_COSTELLAZIONE && $scelta.get().fatto) void leggiPagina(ctx)
     } catch (e) {
-      if (attuale()) $scelta.set({ errore: true, dettaglio: motivo(e), percorsoCreato: scelta.archivio?.cartella })
+      // da un rapporto di aggiornamento l'errore non lo cancella: la conferma resta e si può riprovare
+      if (attuale()) $scelta.set({ ...(scelta.aggiornato ? { aggiornato: scelta.aggiornato, titoloErrore: '' } : {}), errore: true, dettaglio: motivo(e),
+                                   percorsoCreato: scelta.archivio?.cartella || scelta.aggiornato?.cartella })
     }
   }
   const { piano, archivio, percorso, fonti } = scelta
@@ -451,7 +514,9 @@ function Selettore({ ctx }) {
   const fase = aggiornato || niente ? null
     : percorso ? 'salva' : fonti ? 'destinazione' : aggiornamento ? 'aggiorna' : piano ? 'crea' : archivio ? 'attiva' : null
   const bottone = id => jsx(Button, { variant: 'outline', size: 'sm', onClick: () => scegli(id), children: tr(id) })
-  const descrizione = aggiornato ? 'aggiornato' : aggiornamento ? 'confermaAggiorna'
+  const descrizione = aggiornato ? (scelta.fatto === 'indiceAggiornato' ? 'aggiornatoIndiceFatto'
+    : aggiornato.indice === 'attiva' ? 'aggiornatoDaAttivare' : aggiornato.indice === 'aggiorna' ? 'aggiornato' : 'aggiornatoIndiceIgnoto')
+    : aggiornamento ? 'confermaAggiorna'
     : percorso ? 'avviso' : fonti ? 'dove' : piano ? 'conferma' : archivio ? 'creato' : 'guida'
   if (scelta.occupato) return jsx('p', { role: 'status', children: tr('attesa') })
   return jsxs('div', { className: 'flex flex-wrap items-center gap-2 rounded-lg border p-3', children: [
@@ -468,14 +533,15 @@ function Selettore({ ctx }) {
     ai ? jsx('p', { className: 'w-full text-sm', children: `${tr('volume')}: ${stima.caratteri} · ${tr('stima')}: ${stima.token_input} / ${stima.token_output} · ${tr('costo')} (${stima.modello || 'Hermes'}): ${prezzo}` }) : null,
     archivio?.modello ? jsx('p', { className: 'w-full', children: `${archivio.modello} · ${tr('temi')}: ${archivio.temi}` }) : null,
     aggiornato ? jsx('p', { className: 'w-full', children: `${tr('nuove')}: ${aggiornato.nuove ?? 0} · ${tr('modificate')}: ${aggiornato.modificate ?? 0} (${aggiornato.manuali ?? 0} ${tr('daRivedere')}) · ${tr('temi')}: ${aggiornato.temi ?? 0}${aggiornato.modello ? ' · ' + aggiornato.modello : ''}` }) : null,
-    jsx('p', { className: 'w-full text-sm', children: tr(niente ? 'nessuna' : ai ? 'consenso' : descrizione) }),
+    jsx('p', { className: 'w-full text-sm', children: tr(niente ? 'nessuna' : scelta.indiceInCorso ? 'indiceInCorso' : ai ? 'consenso' : descrizione) }),
     !fase && !aggiornamento && !aggiornato ? jsx('p', { className: 'w-full text-sm', children: tr('importazione') }) : null,
-    niente || aggiornato ? null : bottone(ai ? (aggiornamento ? 'inviaAggiorna' : 'invia') : fase || 'apri'),
+    niente || aggiornato || scelta.indiceInCorso ? null : bottone(ai ? (aggiornamento ? 'inviaAggiorna' : 'invia') : fase || 'apri'),
+    aggiornato?.gettone_indice && !scelta.indiceInCorso ? bottone(aggiornato.indice === 'attiva' ? 'attiva' : 'aggiornaIndice') : null,
     fase || aggiornamento || aggiornato
       ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => $scelta.set({}), children: tr(archivio || aggiornato ? 'chiudi' : 'annulla') })
       : bottone('nuovo'),
-    scelta.errore ? jsx('span', { role: 'alert', children: [tr('errore'), scelta.dettaglio].filter(Boolean).join(': ') }) : null,
-    scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto) }) : null
+    scelta.errore ? jsx('span', { role: 'alert', children: [scelta.titoloErrore ?? tr('errore'), scelta.dettaglio].filter(Boolean).join(': ') }) : null,
+    scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto, scelta.secondi, scelta.vettori) }) : null
   ] })
 }
 
@@ -621,6 +687,9 @@ export default {
     $tab.set(TAB_COSTELLAZIONE)
     lettura += 1
     letturaPagina += 1
+    letturaIndice += 1
+    if (timerIndice) clearTimeout(timerIndice)
+    timerIndice = null
     if (ctx.i18n && typeof ctx.i18n.register === 'function') ctx.i18n.register(TESTI)   // l'host lo toglie col plugin
 
     // Il bridge della pagina grande: l'iframe (srcdoc, stessa origine) lo legge da window.parent.
@@ -655,6 +724,9 @@ export default {
       $scelta.set({})
       lettura += 1             // una lettura in corso non si applica più
       letturaPagina += 1
+      letturaIndice += 1             // il controllo dell'indice non riparte
+      if (timerIndice) clearTimeout(timerIndice)
+      timerIndice = null
       $vista.set(INIZIALE())
       $mappa.set(INIZIALE_MAPPA())
       if (typeof window !== 'undefined') delete window[BRIDGE]
