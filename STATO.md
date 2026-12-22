@@ -1,8 +1,14 @@
 # Costellazione: registro dello stato
 
+### 22 dicembre 2026, sera: installazione, collaudo di Ros nell'app e pubblicazione
+
+L'aggiornamento incrementale del pomeriggio è stato installato nel plugin (tre file, con copia di riserva), il componente Desktop è stato sincronizzato e il gateway ha ricaricato le rotte. Prova completa sul gateway reale con un archivio temporaneo: anteprima in modo aggiornamento (1 nuova, 2 modificate di cui 1 a mano), aggiornamento rapido con la scheda corretta a mano intatta, nessuna azione alla ripetizione, aggiornamento intelligente con un tema che collega la fonte nuova all'articolo già presente (fallback: GPT-6.3 Astra, 4,9 s).
+
+Collaudo di Ros nell'app reale (in inglese, dettagli in «Test manuali nell'app reale»): ricarica del plugin, creazione intelligente con due documenti (3 schede e tema con la divergenza sugli orari), aggiornamento con una fonte nuova e una modificata, apertura di un archivio esistente chiusa senza salvare, creazione rapida. Configurazione personale invariata. Pubblicato: commit `a51aabf` su `main` (11 file). Cartella di prova: `C:/Users/rosar/costellazione-prova`, da rimuovere a fine collaudo.
+
 ### 22 dicembre 2026, pomeriggio: compilazione incrementale (Ros assente)
 
-Sviluppata nel repository, non installata nell'app e non pubblicata. Il nucleo conserva lo stato dell'importazione, distingue fonti nuove, modificate, invariate e scomparse e aggiunge o riscrive senza mai cancellare; le schede cambiate a mano restano intatte. L'anteprima su un archivio esistente diventa aggiornamento; nuova rotta `POST /brain/aggiorna`. In Intelligente le nuove fonti vengono confrontate con fino a sei articoli già presenti.
+Sviluppata nel pomeriggio mentre Ros era assente; installata nell'app, collaudata da Ros nell'app reale e pubblicata la sera (sezione qui sopra). Il nucleo conserva lo stato dell'importazione, distingue fonti nuove, modificate, invariate e scomparse e aggiunge o riscrive senza mai cancellare; le schede cambiate a mano restano intatte. L'anteprima su un archivio esistente diventa aggiornamento; nuova rotta `POST /brain/aggiorna`. In Intelligente le nuove fonti vengono confrontate con fino a sei articoli già presenti.
 
 Prove: `tests/incrementale.py` 22/22 e `tests/incrementale_api.py` 13/13, Desktop con i nuovi percorsi, suite completa verde (`tests/strumenti.py`: una prima esecuzione con risposta del modello senza citazioni, regolare alla ripetizione e sul codice di partenza). Prova con GLM-5.4 su due fonti sintetiche più due articoli esistenti: 37,8 s, 520 token in ingresso e 1226 in uscita, tema con fonti `[1, 2, -1]`, collegamento all'articolo pertinente e orario in conflitto segnalato. Limiti non superati nelle prove: archivio di 125 fonti, non 500.
 
@@ -29,7 +35,7 @@ Selettore in Stato: scelta, anteprima e conferma con SDK simulato; prove su cart
 
 ## Fase corrente
 
-**Fase 3 in corso al 22 dicembre 2026.** Stato e pagina grande collaudati in Desktop. Confermati il fallback e la presenza dei pulsanti Apri e Crea. Le modalità Rapida e Intelligente sono installate; la prova completa nell’app è ancora aperta. L’aggiornamento incrementale è implementato nel repository nel pomeriggio, non ancora installato nell’app. Restano ricerca con il mouse, palette, italiano, spia globale e download. L’installazione pulita resta un requisito della Fase 4.
+**Fase 3 in corso al 22 dicembre 2026, sera.** Stato, pagina grande, apertura di un archivio, creazione Rapida e Intelligente e aggiornamento incrementale sono installati nell'app e collaudati da Ros nell'app reale. Pubblicato: commit `a51aabf`. Restano: attivazione QMD di un archivio di prova dall'app e aggiornamento dell'indice QMD dopo un aggiornamento; ricerca con il mouse, palette, italiano nell'app reale, spia nella barra di stato globale, scarico dei file. Aperti anche: collaudo qualitativo della chat su più domande, latenza intermittente, misure su GPU, prova con 500 fonti. L'installazione pulita resta un requisito della Fase 4.
 
 ### Fase 3: primo incremento, la pagina dello stato (21 dicembre)
 
