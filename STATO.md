@@ -5,8 +5,10 @@
 - [x] Desktop 1.0.8+39, versione precedente: la palette apre la stessa mappa della barra laterale. Clic sul risultato verificato. L'italiano non compare fra le lingue di Hermes installate.
 - [x] Sorgenti integrati in locale: selettore Auto/Italiano/English, spia globale che apre Stato, download fino a 4 MiB con verifica di integrità. Test `desktop.mjs`, `download.py`, `pagina.py`, `doctor` e `validate` superati. Non equivale a installazione.
 - [x] Prova di scala isolata `tests/incrementale.py`: 500 fonti più tre nuove, schede preesistenti identiche, seconda esecuzione senza duplicati o compilazione (24/24).
-- [ ] Dopo il caricamento del nuovo backend verificare la rotta file e il salvataggio di PDF e immagini confrontando i byte. Controllare anche il limite e il messaggio di errore.
-- [ ] Nell'app verificare cambio lingua e persistenza dopo ricarica, palette, mappa e spia, clic sulla spia da un'altra pagina e dalla mappa. Ripristinare la preferenza iniziale.
+- [x] Backend ricaricato dal sistema di attivazione di Hermes (`/api/dashboard/agent-plugins/activate`, nessun riavvio). Rotta `/pagina/file-json`: PDF ITA 28818 byte e PNG 630590 byte salvati da Desktop (dialogo Salva) e confrontati con `sha256sum`: identici; PDF di 13,5 MB rifiutato con «Oltre 4 MiB: usa la dashboard web per scaricare il file.»
+- [x] Lingua: pulsanti Auto/Italiano/English; la vista nativa cambia subito, la mappa mostra l'avviso «Ricarica per applicare la nuova lingua alla mappa. Perderai la chat corrente.» e dopo Ricarica diventa italiana o inglese; Auto segue Hermes (inglese).
+- [x] Spia globale: clic apre la tab Stato anche dalla mappa; grigia «Non configurata o stato ignoto» finché il servizio non ha un esito noto (dopo un riavvio del backend lo stato dell'indice è ignoto: il verde compare solo dopo un'indicizzazione riuscita).
+- [x] Preferenza lingua riportata a Auto e mappa ricaricata (inglese, come Hermes); Second Brain personale non toccato. **Fase 3 chiusa il 23 dicembre 2026.**
 
 ### Storico del 23 dicembre 2026, dopo i punti 1 e 2
 
