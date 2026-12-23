@@ -868,7 +868,7 @@ const DATI = @@DATI@@;
   function filtraLocale(testo) {
     var q = normalizza(testo.trim()); risultati.innerHTML = '';
     if (q.length < 2) { sincronizzaPannello(); return; }
-    nodi.filter(function (n) { return n.tipo === 'articolo' && normalizza(n.titolo + ' ' + n.id.replace(/\//g, ' ') + ' ' + (n.desc || '')).indexOf(q) >= 0; }).slice(0, 8)
+    nodi.filter(function (n) { return (n.tipo === 'articolo' || (attivi.raw && n.tipo === 'fonte')) && normalizza(n.titolo + ' ' + n.id.replace(/\//g, ' ') + ' ' + (n.desc || '')).indexOf(q) >= 0; }).slice(0, 8)
       .forEach(function (n) {
         var d = document.createElement('div'); d.textContent = n.titolo;
         var s = document.createElement('small'); s.textContent = n.wiki.replace(/-/g, ' '); d.appendChild(s);

@@ -385,9 +385,9 @@ for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: apri la pagina')
 
 // La preferenza riguarda solo Costellazione, anche tra due registrazioni.
-const selettoreLingua = () => trova(rendi(), n => n.tipo === 'select' && n.props['aria-label']?.includes('Costellazione'))
-const cambiaLingua = value => selettoreLingua().props.onChange({ target: { value } })
-assert.equal(selettoreLingua()?.props.value, 'auto')
+const selettoreLingua = () => trova(rendi(), n => n.props?.role === 'group' && n.props['aria-label']?.includes('Costellazione'))
+const cambiaLingua = value => tab(selettoreLingua(), { auto: 'Auto', it: 'Italiano', en: 'English' }[value]).props.onClick()
+assert.equal(tab(selettoreLingua(), 'Auto')?.props['aria-pressed'], true)
 assert.match(testo(selettoreLingua()), /Auto.*Italiano.*English/)
 const primaLingua = chiamate.length
 cambiaLingua('en')
@@ -409,7 +409,7 @@ for (const s of ['<html lang="en">', '>Ask</button>', '>Shuffle</button>', 'Answ
 }
 for (const [, script] of inglese.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Script(script))
 const primaMappa = chiamate.length
-assert.equal(selettoreLingua().props.value, 'en')
+assert.equal(tab(selettoreLingua(), 'English').props['aria-pressed'], true)
 const fileNonDisponibile = await window.__COSTELLAZIONE_TRASPORTO__.authedFetch(`${NS}/pagina/file?percorso=x`)
 assert.match((await fileNonDisponibile.json()).errore, /File unavailable/)
 assert.equal(chiamate.length, primaMappa + 1, 'richiesta del file al backend')
