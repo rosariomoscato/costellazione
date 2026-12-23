@@ -1022,6 +1022,8 @@ def pagina_integra():
     try:
         api = _api_nucleo()
         url = (api.valore("SB_PAGINA_URL", "") or "").strip() or None
+        if not url:
+            url = _pagina_url_dal_file()
         if url and not _url_pagina_valida(url):
             url = None
         return {"ok": True, "html": _pagina_html(), "pagina_url": url}
@@ -1048,6 +1050,18 @@ def _url_pagina_valida(url: str) -> bool:
     if parti.scheme not in ("http", "https") or not ospite or parti.username is not None or parti.password is not None:
         return False
     return bool(re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f:]+", ospite))
+
+
+def _pagina_url_dal_file():
+    """``pagina_url`` letta direttamente dal file di configurazione: un gateway aggiornato a caldo puo' avere in
+    memoria il modulo ``config`` di prima, senza la chiave; il file vale subito."""
+    try:
+        import tomllib
+        with open(_file_configurazione(), "rb") as f:
+            valore = str(tomllib.load(f).get("pagina_url") or "").strip()
+        return valore if valore and _url_pagina_valida(valore) else None
+    except Exception:
+        return None
 
 
 @router.post("/impostazioni/pagina")
