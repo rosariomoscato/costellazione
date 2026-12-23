@@ -9,6 +9,7 @@
 - [x] Lingua: pulsanti Auto/Italiano/English; la vista nativa cambia subito, la mappa mostra l'avviso «Ricarica per applicare la nuova lingua alla mappa. Perderai la chat corrente.» e dopo Ricarica diventa italiana o inglese; Auto segue Hermes (inglese).
 - [x] Spia globale: clic apre la tab Stato anche dalla mappa; grigia «Non configurata o stato ignoto» finché il servizio non ha un esito noto (dopo un riavvio del backend lo stato dell'indice è ignoto: il verde compare solo dopo un'indicizzazione riuscita).
 - [x] Preferenza lingua riportata a Auto e mappa ricaricata (inglese, come Hermes); Second Brain personale non toccato. **Fase 3 chiusa il 23 dicembre 2026.**
+- [ ] **Fase 4 (chiesto da Ros il 23/12):** la spia globale legge lo stato reale dell'indice al primo avvio (documenti da incorporare, esito di `qmd status`), non solo l'ultimo esito noto al servizio: oggi dopo un riavvio di Hermes resta grigia «Non configurata o stato ignoto» finché non c'è un'indicizzazione riuscita.
 
 ### Storico del 23 dicembre 2026, dopo i punti 1 e 2
 
