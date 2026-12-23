@@ -129,7 +129,10 @@ with TemporaryDirectory() as tmp, patch.object(avvio, "trova_qmd", return_value=
     p.imposta_pagina(p.PaginaUrl(pagina_url="https://esempio.test/x.html"))
     controllo("impostazioni/pagina: la rotta butta la cache del nucleo da sola (senza azzerarla a mano)",
               p.pagina_integra().get("pagina_url") == "https://esempio.test/x.html")
+    controllo("pagina_url: letta direttamente dal file (per un gateway aggiornato a caldo)",
+              p._pagina_url_dal_file() == "https://esempio.test/x.html")
     p.imposta_pagina(p.PaginaUrl(pagina_url=""))
+    controllo("pagina_url: dal file, vuota = nessun link", p._pagina_url_dal_file() is None)
     cfg.write_text(f'cartella = "{note.as_posix()}"\ncollezione = "wiki"\npagina_url = "javascript:alert(1)"\n', encoding="utf-8")
     p._NUCLEO_API = None
     integra = p.pagina_integra()
