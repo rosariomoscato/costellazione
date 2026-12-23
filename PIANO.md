@@ -121,6 +121,7 @@ Decisione del 23 dicembre: la ricerca lascia indicizzato anche `output/` (docume
 - richiesta di ammissione al catalogo (PR al repository `hermes-agent`, regole 13 e 17);
 - sito minimo su `costellazione.ai` (una pagina);
 - spia globale: leggere lo stato reale dell'indice al primo avvio (oggi grigia dopo un riavvio finché non c'è un'indicizzazione riuscita);
+- pagina statica esportata e servizio web facoltativo (gemello di `serve_static.py`, da pubblicare con Tailscale): in `STATO.md`;
 - criterio: installazione documentata ripetuta da zero su un'altra macchina.
 
 ### Fase 5: i verticali a pagamento (dopo il lancio, durata da stimare)
