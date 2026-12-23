@@ -1,15 +1,17 @@
 # Costellazione: registro dello stato
 
-### Punto di ripresa (23 dicembre 2026)
+### Punto di ripresa (23 dicembre 2026, dopo i punti 1 e 2)
 
-Da fare, in ordine, con una decisione alla volta:
+Fatti stamattina: pubblicati i documenti (README con l'elenco delle funzioni completo, piano e registro aggiornati); deciso su `output/` e la ricerca.
 
-- Pubblicare il commit locale dei documenti (`ca0bef4` e questo).
-- Decidere se escludere `output/` dalla ricerca: la raccolta `wiki` di QMD indicizza tutti i Markdown della knowledge base (`**/*.md`: 78 articoli di `wiki/`, 40 note di `raw/`, 3 prodotti di `output/`, `AGENTS.md`, `LOG.md`, `tools/`), per cui l'articolo pubblicabile del 21/12 è entrato nell'indice solo con l'aggiornamento del 22/12 sera. Opzione A, raccomandata: lasciare com'è e aggiornare l'indice quando si scrive in `output/`; opzione B: filtro nel plugin sui percorsi `output/` (mezza giornata, nessun ricalcolo dei vettori). Non cambiare la regola di QMD: richiederebbe di ricalcolare tutti i vettori.
-- Collaudo nell'app dei residui della Fase 3: palette, lingua italiana, scarico dei file (fattibile da sola guidando l'app, procedura in `costellazione-prodotto/references/collaudo.md`); per la spia nella barra di stato globale verificare prima che cosa offre l'SDK di Desktop.
+Decisione di Ros (23/12): **opzione A**, lasciare l'indice com'è. La raccolta `wiki` di QMD indicizza tutti i Markdown della knowledge base (`**/*.md`: 78 articoli di `wiki/`, 40 note di `raw/`, 3 prodotti di `output/`, `AGENTS.md`, `LOG.md`, `tools/`), per cui l'articolo pubblicabile del 21/12 era invisibile alla ricerca finché l'aggiornamento del 22/12 sera non lo ha portato dentro. Gli articoli prodotti restano ritrovabili; la regola «aggiornare l'indice quando si scrive in `output/`» è ora nella procedura del Second Brain (skill `second-brain`). Scartata l'opzione B (filtro nel plugin sui percorsi `output/`): mezzo giorno di lavoro per un fastidio non ancora misurato. Non cambiare la regola di QMD: richiederebbe di ricalcolare tutti i vettori.
+
+Restano, in ordine, con una decisione alla volta:
+
+- Collaudo nell'app dei residui della Fase 3: palette, lingua italiana, scarico dei file (fattibile da sola guidando l'app: procedura in `costellazione-prodotto/references/collaudo.md`); per la spia nella barra di stato globale verificare prima che cosa offre l'SDK di Desktop.
 - Fase 4: iniziare dal metodo di installazione da zero.
 
-Stato dell'ambiente di Ros al 22/12 sera: configurazione di Costellazione ai valori predefiniti, indice QMD con la sola raccolta `wiki` (124 documenti, nessun vettore da calcolare), cartella di prova rimossa.
+Stato dell'ambiente di Ros al 23/12 mattina: configurazione di Costellazione ai valori predefiniti, indice QMD con la sola raccolta `wiki` (124 documenti, nessun vettore da calcolare), nessuna cartella di prova.
 
 ### 22 dicembre 2026, sera: indice di ricerca dopo un aggiornamento
 
@@ -60,7 +62,7 @@ Selettore in Stato: scelta, anteprima e conferma con SDK simulato; prove su cart
 
 ## Fase corrente
 
-**Fase 3 in corso al 22 dicembre 2026, notte.** Stato, pagina grande, apertura di un archivio, creazione Rapida e Intelligente e aggiornamento incrementale sono installati nell'app e collaudati da Ros nell'app reale. Pubblicato: commit `a51aabf`. Attivazione QMD di un archivio di prova provata il 22/12 (ripristinata subito dopo). L'indice di ricerca dopo un aggiornamento è sviluppato, provato sul gateway e collaudato nell'app. Restano: palette, italiano nell'app reale, spia nella barra di stato globale, scarico dei file. Aperti anche: collaudo qualitativo della chat su più domande, latenza intermittente, misure su GPU, prova con 500 fonti. L'installazione pulita resta un requisito della Fase 4.
+**Fase 3 in corso al 23 dicembre 2026, mattina.** Stato, pagina grande, apertura di un archivio, creazione Rapida e Intelligente e aggiornamento incrementale sono installati nell'app e collaudati da Ros nell'app reale. Pubblicato: commit `a51aabf`. Attivazione QMD di un archivio di prova provata il 22/12 (ripristinata subito dopo). L'indice di ricerca dopo un aggiornamento è sviluppato, revisionato, provato sul gateway, collaudato nell'app e pubblicato (`7de990e`); decisione del 23/12: la ricerca resta com'è, `output/` compreso (punto di ripresa qui sopra). Restano: palette, italiano nell'app reale, spia nella barra di stato globale, scarico dei file. Aperti anche: collaudo qualitativo della chat su più domande, latenza intermittente, misure su GPU, prova con 500 fonti. L'installazione pulita resta un requisito della Fase 4.
 
 ### Fase 3: primo incremento, la pagina dello stato (21 dicembre)
 

@@ -15,6 +15,7 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 ## Cosa fa
 
+- **Crea e aggiorna un Second Brain**: da una cartella di documenti (MD, TXT, DOCX, PDF) crea una knowledge base con una scheda per documento, in modalità **Rapida** o **Intelligente** (sintesi, concetti e confronto fra documenti a cura del modello, con avviso su testi inviati e costi). Apre un archivio esistente e lo aggiorna solo con le fonti nuove o cambiate, senza mai cancellare né toccare le schede corrette a mano. Dopo un aggiornamento l'indice di ricerca si aggiorna solo su conferma.
 - **Guarda**: la costellazione mostra come le note si collegano. Ogni stella è una nota, più grande se è più
   collegata; i legami vengono dai link dentro le note e dalla somiglianza secondo il motore di ricerca. Passando
   il mouse si vede il nome, con un clic si legge la nota. Si può ingrandire con la rotella e trascinare.
@@ -23,7 +24,7 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 ![La costellazione a tutto schermo: tutte le note e i loro legami, con la ricerca e la legenda dei gruppi](docs/costellazione-grande.png)
 
-- **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta.
+- **Cerca**: digitare un concetto e trovare le note che lo trattano, per significato e non per parola esatta; un clic sul risultato apre la nota.
 - **Chiedi**: una chat che risponde solo con ciò che sta nelle note, cita le fonti con `[1]`, `[2]`… e le elenca
   sotto la risposta. Usa il **modello già configurato in Hermes**, senza chiavi nuove. Scheda e pagina grande mostrano i frammenti
   appena arrivano, se modello e host li trasmettono; altrimenti mostrano la risposta completa. Accanto alla casella della domanda, l'interruttore **Veloce / Ragionata**
