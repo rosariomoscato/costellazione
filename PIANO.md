@@ -40,7 +40,7 @@
 | 0. Giorno zero | **completata** | 19/12/2026 |
 | 1. Nucleo | **completata** | 20/12/2026, con un giorno di anticipo sul piano |
 | 2. Plugin | **chiusa per lo sviluppo**: fatti strumenti per l'agente, nucleo generico, costellazione nella scheda e a tutto schermo (la pagina grande, con ricerca, fonti e chat), installazione guidata di QMD, scelta della cartella, stima dei tempi, riscaldamento del motore, chat a pezzi; Ragionata predefinita (eredita Hermes), Veloce opzionale. Resta il criterio del profilo pulito (rimandato alla Fase 4 con un altro metodo) | 19/12 - 21/12/2026 |
-| 3. App Desktop | **In corso**. Stato, mappa e chat collaudati; fallback confermato. Apertura, creazione Rapida/Intelligente e aggiornamento incrementale implementati, installati nell'app e collaudati nell'app reale il 22/12; anche l'indice di ricerca dopo un aggiornamento è sviluppato, revisionato e collaudato (22/12, notte). Palette verificata il 23/12. Selettore lingua, spia globale e download sviluppati e provati in automatico; resta il collaudo con la nuova versione installata (`STATO.md`) | 21/12/2026 - |
+| 3. App Desktop | **completata** il 23/12/2026: stato, mappa e chat, apertura, creazione Rapida/Intelligente, aggiornamento incrementale (prova con 500 fonti), indice di ricerca dopo un aggiornamento, palette, selettore Auto/Italiano/English, spia globale, download fino a 4 MiB, collaudati nell'app reale (dettagli in `STATO.md`) | 21/12/2026 - 23/12/2026 |
 | 4. Pubblicazione | da fare (le prime due schermate per il README ci sono già: `docs/`) | |
 | 5. Verticali | da fare | |
 
