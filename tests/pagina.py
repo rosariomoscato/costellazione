@@ -110,7 +110,10 @@ with tempfile.TemporaryDirectory() as cartella:
     pagina = nucleo.pagina.html(modello, d)
     controllo("Desktop: attesa senza fasi fittizie, errore di apertura gestito",
               "window.__COST_BLOCCO =" in pagina and "preparo la risposta…" in pagina
-              and "Apri la dashboard web" in pagina)
+              and "SDK.scarica(" in pagina and "SDK.etichettaFile()" in pagina
+              and "window.__COST_APRI(c.percorso, chatNota)" in pagina
+              and "window.open(window.__COST_FILE" not in pagina)
+    controllo("le anteprime rilasciano gli URL dei blob", "URL.revokeObjectURL" in nucleo.pagina.ADATTATORE)
     controllo("attesa: tre stelle, legami, riduzione movimento e stop al primo testo",
               'id="micro-costellazione"' in pagina and pagina.count('class="astro"') == 3
               and 'aria-hidden="true"' in pagina and 'animation: bagliore' in pagina

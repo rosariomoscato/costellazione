@@ -298,7 +298,17 @@ ADATTATORE = """<style>
     var src = img.getAttribute("src") || "";
     if (src.indexOf(FILE) === 0 && !img.getAttribute("data-scaricata")) {
       img.setAttribute("data-scaricata", "1");
-      scarica(src).then(function (b) { img.src = URL.createObjectURL(b); })
+      scarica(src).then(function (b) {
+        var url = URL.createObjectURL(b);
+        function libera() {
+          img.removeEventListener("load", libera);
+          img.removeEventListener("error", libera);
+          URL.revokeObjectURL(url);
+        }
+        img.addEventListener("load", libera);
+        img.addEventListener("error", libera);
+        img.src = url;
+      })
         .catch(function () { if (typeof window.provaImmagine === "function") window.provaImmagine(img); });
       return;
     }
@@ -308,11 +318,30 @@ ADATTATORE = """<style>
     var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
     if (!a || (a.getAttribute("href") || "").indexOf(FILE) !== 0) return;
     ev.preventDefault();
+    if (window.__COST_BLOCCO && SDK.scarica) {
+      if (a.dataset.scarico) return;
+      a.dataset.scarico = "1";
+      var originale = a.dataset.originale || a.textContent;
+      a.dataset.originale = originale;
+      SDK.scarica(a.getAttribute("href")).then(function (errore) {
+        a.textContent = errore || originale;
+      }).finally(function () { delete a.dataset.scarico; });
+      return;
+    }
     scarica(a.getAttribute("href")).then(function (b) { window.open(URL.createObjectURL(b), "_blank"); })
       .catch(function () {
         a.textContent = window.__COST_BLOCCO ? "Apri la dashboard web per scaricare il file" : "File non disponibile. Riprova";
       });
   }, true);
+  window.__COST_ETICHETTA = function () { return SDK.etichettaFile ? SDK.etichettaFile() : "Apri il file"; };
+  window.__COST_APRI = function (percorso, stato) {
+    var url = window.__COST_FILE(percorso);
+    if (window.__COST_BLOCCO && SDK.scarica) {
+      SDK.scarica(url).then(function (errore) { if (errore) stato.textContent = errore; });
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  };
   // Senza fonti la voce "Fonti in raw 0" della legenda non dice nulla: la si toglie.
   // Appena aperta, scalda il motore (prima chiamata di un processo nuovo: trenta secondi e piu'), come fa la pagina
   // quando si tocca la casella di ricerca dopo una pausa.
@@ -357,7 +386,8 @@ SOSTITUZIONI = [
     ("baseCartella() + '../' + codificaPercorso(cartella + pulito)", "window.__COST_FILE(cartella + pulito)"),
     ("a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');", "a.href = window.__COST_FILE(x.percorso);"),
     ("window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')",
-     "window.open(window.__COST_FILE(c.percorso), '_blank', 'noopener')"),
+     "window.__COST_APRI(c.percorso, chatNota)"),
+    (">Apri il file</a>", ">' + window.__COST_ETICHETTA() + '</a>"),
     # il timer "cerco i passaggi… N s" della pagina si ferma solo a flusso concluso: col modello di Hermes, che
     # indugia prima del primo pezzo, la riga oscillava fra quello e "scrivo la risposta…". Si ferma ai passaggi.
     ("parti.forEach(gestisciEvento);",
