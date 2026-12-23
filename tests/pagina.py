@@ -158,6 +158,31 @@ with tempfile.TemporaryDirectory() as cartella:
               "#pannello .bottoni #b-chiedi, #pannello .bottoni #b-risposta { grid-column: 1 / -1; }" in pagina
               and "repeat(2, minmax(0, 1fr))" in pagina and "grid-auto-rows: 36px" in pagina)
 
+    # ----- la pagina statica esportabile (adattatore=False) -----
+    statica = nucleo.pagina.html(modello, d, adattatore=False)
+    controllo("statica: niente ADATTATORE, niente sostituzioni che presuppongono il bridge di window.parent",
+              "authedFetch" not in statica and "__COSTELLAZIONE_TRASPORTO__" not in statica
+              and "__HERMES_PLUGIN_SDK__" not in statica and "__COST_FILE" not in statica
+              and "__COST_APRI" not in statica and "__COST_ETICHETTA" not in statica
+              and "__COST_IMMAGINE" not in statica
+              and "baseCartella() + '../' + codificaPercorso(cartella + pulito)" in statica
+              and "a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');" in statica
+              and "window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')" in statica
+              and ">Apri il file</a>" in statica
+              and 'onerror="provaImmagine(this)"' in statica
+              and 'alt="anteprima del documento">' in statica)
+    controllo("statica: restano titolo, h1, firma, dati e le sostituzioni del flusso chat (timer e attesa)",
+              "<title>Costellazione</title>" in statica and "<span>le tue note, collegate</span>" in statica
+              and "Rosario Moscato</a> · Apache 2.0" in statica and "@@DATI@@" not in statica
+              and "parti.forEach(gestisciEvento);" not in statica
+              and "clearInterval(attesa); gestisciEvento(b);" in statica
+              and "} else if (ev === 'attesa')" in statica and "scrivo la risposta…" in statica)
+    m_statica = re.search(r"const DATI = (\{.*?\});\s*\n", statica, re.S)
+    controllo("statica: gli stessi dati della pagina adattata, JSON compatto su una riga",
+              bool(m_statica) and m_statica.group(1) == m.group(1))
+    controllo("html: il comportamento predefinito resta con adattatore=True (ADATTATORE presente solo di default)",
+              "authedFetch" in pagina and "authedFetch" not in statica)
+
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()
     vero_http = modulo_api._http

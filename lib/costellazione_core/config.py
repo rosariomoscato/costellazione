@@ -11,6 +11,7 @@ Il file e' in TOML, con nomi leggibili (tutti facoltativi)::
     passaggi = 6          # quanti brani la chat legge
     max_token = 900       # lunghezza massima della risposta
     ragionamento = "none"  # sforzo di ragionamento della chat: none, low, medium…; senza riga vale quello di Hermes
+    pagina_url = "http://localhost:8180/costellazione.html"  # pagina statica esportata; vuota = spenta
 
 Percorso predefinito: ``HERMES_HOME/costellazione.toml`` (oppure ``~/.hermes/costellazione.toml``).
 Qui dentro **nessun segreto**: le chiavi restano nel ``.env`` di Hermes.
@@ -33,6 +34,7 @@ NOMI = {   # nome nel file -> variabile che il nucleo legge
     "ricerche_al_minuto": "SB_RICERCHE_AL_MINUTO",
     "chiedi_al_minuto": "SB_CHIEDI_AL_MINUTO",
     "ragionamento": "SB_RAGIONAMENTO",
+    "pagina_url": "SB_PAGINA_URL",   # indirizzo della pagina statica esportata (vuoto = spento)
 }
 INTERI = {"passaggi", "max_token", "caratteri", "ricerche_al_minuto", "chiedi_al_minuto"}
 

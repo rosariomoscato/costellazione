@@ -114,6 +114,14 @@ const TESTI = {
       linguaInSospeso: 'Ricarica per applicare la nuova lingua alla mappa. Perderai la chat corrente.',
       cornice: 'La costellazione delle tue note',
       nonDisponibile: 'Il backend non ha restituito la pagina.',
+      gruppoPagina: 'Pagina',
+      apriBrowser: 'Apri nel browser',
+      copiaIndirizzo: 'Copia indirizzo',
+      indirizzoCopiato: 'Indirizzo copiato',
+      copiaErrore: 'Indirizzo non copiato',
+      esportaPagina: 'Esporta pagina',
+      esportaFatto: (percorso, kb) => `Pagina aggiornata: ${percorso} (${kb} KB)`,
+      esportaErrore: 'Pagina non esportata',
       errore: { titolo: 'Non riesco a preparare la costellazione' }
     },
     riga: {
@@ -195,6 +203,14 @@ const TESTI = {
       linguaInSospeso: 'Reload to apply the new language to the map. You will lose your chat history.',
       cornice: 'The constellation of your notes',
       nonDisponibile: 'The backend did not return the page.',
+      gruppoPagina: 'Page',
+      apriBrowser: 'Open in browser',
+      copiaIndirizzo: 'Copy address',
+      indirizzoCopiato: 'Address copied',
+      copiaErrore: 'Address not copied',
+      esportaPagina: 'Export page',
+      esportaFatto: (percorso, kb) => `Page updated: ${percorso} (${kb} KB)`,
+      esportaErrore: 'Page not exported',
       errore: { titolo: 'Cannot prepare the constellation' }
     },
     riga: {
@@ -219,8 +235,10 @@ const TESTI = {
 // Lo stato delle due viste: del plugin, non dei componenti. `vuota` -> `carico` -> `pronta` | `errore`.
 const INIZIALE = () => ({ stato: 'vuota', dati: null, errore: null, quando: 0 })
 const INIZIALE_MAPPA = () => ({ stato: 'vuota', html: null, errore: null })
+const INIZIALE_ESPORTA = () => ({ inCorso: false, esito: null, copiato: false })
 const $vista = atom(INIZIALE())      // la tab Stato
 const $mappa = atom(INIZIALE_MAPPA())  // la tab Costellazione
+const $esporta = atom(INIZIALE_ESPORTA())  // esito di Esporta pagina / Copia indirizzo
 const $tab = atom(TAB_COSTELLAZIONE)
 let lettura = 0          // numero della lettura dello stato più recente: una risposta più vecchia non si applica
 let letturaPagina = 0    // idem per la pagina grande
@@ -277,6 +295,20 @@ async function leggiStato(ctx) {
   }
 }
 
+// L'indirizzo della pagina statica da aprire: solo http/https con un nome di macchina (come il backend: niente
+// javascript:, data:, spazi o punteggiatura da attributo HTML). Vera validazione con new URL, non un prefisso.
+function urlPagina(valore) {
+  if (typeof valore !== 'string') return null
+  const testo = valore.trim()
+  if (!testo || testo.length > 2048 || /[\s<>"`\\'{}]/.test(testo)) return null
+  try {
+    const u = new URL(testo)
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname ? testo : null
+  } catch {
+    return null
+  }
+}
+
 // La pagina grande: una lettura per attivazione (o su "Ricarica" / "Riprova"); l'HTML resta nell'atomo
 // finché il plugin vive, così cambiare tab non ricostruisce la costellazione.
 async function leggiPagina(ctx) {
@@ -293,7 +325,8 @@ async function leggiPagina(ctx) {
       return fallisci({ chiave: 'pagina.errore.backend', dettaglio: perche })
     }
     if (typeof risposta.html !== 'string' || !risposta.html) return fallisci({ chiave: 'mappa.nonDisponibile' })
-    $mappa.set({ stato: 'pronta', html: risposta.html, lingua: $lingua.get(), errore: null })
+    const paginaUrl = urlPagina(risposta.pagina_url)
+    $mappa.set({ stato: 'pronta', html: risposta.html, lingua: $lingua.get(), paginaUrl, errore: null })
   } catch (e) {
     fallisci({ chiave: 'pagina.errore.generico', dettaglio: motivo(e) })
   }
@@ -761,9 +794,29 @@ function paginaInglese(html) {
   return traduciModello(html.slice(0, inizio)) + html.slice(inizio, fine) + traduciModello(html.slice(fine))
 }
 
+// "Esporta pagina": chiede al backend la pagina statica in <radice>/output/costellazione.html e mostra l'esito
+// in una riga di stato; il bottone resta disabilitato finché il lavoro non finisce.
+async function esportaPagina(ctx) {
+  if ($esporta.get().inCorso) return
+  $esporta.set({ inCorso: true, esito: null, copiato: false })
+  const fallisci = dettaglio => $esporta.set({ inCorso: false, esito: { tipo: 'errore', dettaglio: dettaglio || '' }, copiato: false })
+  if (typeof ctx.rest !== 'function') return fallisci('')
+  try {
+    const r = await ctx.rest('/pagina/esporta', { method: 'POST', timeoutMs: TIMEOUT_PAGINA_MS })
+    if (!r || typeof r !== 'object' || Array.isArray(r) || r.ok !== true || typeof r.percorso !== 'string' ||
+        typeof r.bytes !== 'number' || !Number.isFinite(r.bytes) || r.bytes < 0) {
+      return fallisci(motivo(r))
+    }
+    $esporta.set({ inCorso: false, esito: { tipo: 'fatto', percorso: r.percorso, kb: (r.bytes / 1024).toFixed(1) }, copiato: false })
+  } catch (e) {
+    fallisci(motivo(e))
+  }
+}
+
 function VistaCostellazione({ ctx }) {
   const t = useTraduttore()
   const mappa = useValue($mappa)
+  const esporta = useValue($esporta)
   // La lingua del documento resta fissa: modificare srcDoc azzererebbe anche la chat.
   const lingua = mappa.lingua
   const srcDoc = useMemo(() => lingua === 'en' && mappa.html ? paginaInglese(mappa.html) : mappa.html,
@@ -776,6 +829,21 @@ function VistaCostellazione({ ctx }) {
   }, [ctx])
 
   const leggi = () => { void leggiPagina(ctx) }
+  const copia = async () => {
+    if (!mappa.paginaUrl) return
+    try {
+      await navigator.clipboard.writeText(mappa.paginaUrl)
+      $esporta.set({ ...$esporta.get(), copiato: true, esito: null })
+    } catch {
+      $esporta.set({ ...$esporta.get(), copiato: false, esito: { tipo: 'copiaErrore' } })
+    }
+  }
+  const esitoPagina = esporta.esito
+    ? esporta.esito.tipo === 'fatto' ? t('mappa.esportaFatto', esporta.esito.percorso, esporta.esito.kb)
+      : esporta.esito.tipo === 'errore'
+        ? t('mappa.esportaErrore') + (esporta.esito.dettaglio ? ': ' + esporta.esito.dettaglio : '')
+        : t('mappa.copiaErrore')
+    : esporta.copiato ? t('mappa.indirizzoCopiato') : null
 
   let corpo
   if (mappa.stato === 'errore') {
@@ -799,10 +867,24 @@ function VistaCostellazione({ ctx }) {
     children: [
       mappa.html
         ? jsxs('div', {
-            className: 'flex items-center justify-end gap-3',
+            className: 'flex flex-wrap items-center justify-end gap-3',
             children: [
               lingua !== t('lingua') ? jsx('span', { role: 'status', children: t('mappa.linguaInSospeso') }) : null,
-              jsx(Button, { variant: 'outline', size: 'sm', disabled: mappa.stato === 'carico', onClick: leggi, children: t('mappa.ricarica') })
+              jsxs('div', {
+                role: 'group', 'aria-label': t('mappa.gruppoPagina'), className: 'flex items-center gap-2',
+                children: [
+                  mappa.paginaUrl ? jsx('a', {
+                    href: mappa.paginaUrl, target: '_blank', rel: 'noopener noreferrer',
+                    className: 'inline-flex h-8 items-center rounded-md border px-2.5 text-xs hover:bg-(--chrome-action-hover)',
+                    children: t('mappa.apriBrowser')
+                  }) : null,
+                  mappa.paginaUrl ? jsx(Button, { variant: 'outline', size: 'sm', onClick: copia, children: t('mappa.copiaIndirizzo') }) : null,
+                  jsx(Button, { variant: 'outline', size: 'sm', disabled: esporta.inCorso,
+                    onClick: () => { void esportaPagina(ctx) }, children: t('mappa.esportaPagina') })
+                ]
+              }),
+              jsx(Button, { variant: 'outline', size: 'sm', disabled: mappa.stato === 'carico', onClick: leggi, children: t('mappa.ricarica') }),
+              esitoPagina ? jsx('span', { role: 'status', className: 'w-full text-right text-xs', children: esitoPagina }) : null
             ]
           })
         : null,
@@ -912,6 +994,7 @@ export default {
   register(ctx) {
     $vista.set(INIZIALE())
     $mappa.set(INIZIALE_MAPPA())
+    $esporta.set(INIZIALE_ESPORTA())
     $scelta.set({})
     indiceDaAggiornare = false
     $tonoIndice.set('muted')
@@ -996,6 +1079,7 @@ export default {
       $tonoIndice.set('muted')
       $vista.set(INIZIALE())
       $mappa.set(INIZIALE_MAPPA())
+      $esporta.set(INIZIALE_ESPORTA())
       if (typeof window !== 'undefined') delete window[BRIDGE]
     })
   }
