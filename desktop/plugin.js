@@ -30,7 +30,7 @@
 
 import {
   Button, ErrorState, ListRow, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, StatusDot,
-  atom, host, useValue
+  atom, host, openExternalLink, useValue
 } from '@hermes/plugin-sdk'
 import { useEffect, useMemo } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
@@ -119,6 +119,7 @@ const TESTI = {
       copiaIndirizzo: 'Copia indirizzo',
       indirizzoCopiato: 'Indirizzo copiato',
       copiaErrore: 'Indirizzo non copiato',
+      aperturaErrore: 'Non sono riuscito ad aprire il browser: usa Copia indirizzo',
       esportaPagina: 'Esporta pagina',
       esportaFatto: (percorso, kb) => `Pagina aggiornata: ${percorso} (${kb} KB)`,
       esportaErrore: 'Pagina non esportata',
@@ -208,6 +209,7 @@ const TESTI = {
       copiaIndirizzo: 'Copy address',
       indirizzoCopiato: 'Address copied',
       copiaErrore: 'Address not copied',
+      aperturaErrore: 'Could not open the browser: use Copy address',
       esportaPagina: 'Export page',
       esportaFatto: (percorso, kb) => `Page updated: ${percorso} (${kb} KB)`,
       esportaErrore: 'Page not exported',
@@ -838,11 +840,34 @@ function VistaCostellazione({ ctx }) {
       $esporta.set({ ...$esporta.get(), copiato: false, esito: { tipo: 'copiaErrore' } })
     }
   }
+  // Il browser di fuori lo apre l'host. In Hermes Desktop si usa openExternalLink dell'SDK (passa dal preload,
+  // window.hermesDesktop.openExternal: un <a target="_blank"> o ctx.openExternal qui erano lenti o muti); nella
+  // Webapp il bridge del browser lo fa window.open; in mancanza di tutto, si ripiega su window.open.
+  const apriBrowser = async () => {
+    if (!mappa.paginaUrl) return
+    let aperto = false
+    try {
+      const preload = typeof window !== 'undefined' && typeof window.hermesDesktop?.openExternal === 'function'
+      if (preload && typeof openExternalLink === 'function') {
+        openExternalLink(mappa.paginaUrl)
+        aperto = true
+      } else if (typeof ctx.openExternal === 'function') {
+        aperto = (await ctx.openExternal(mappa.paginaUrl)) !== false
+      } else if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(mappa.paginaUrl, '_blank', 'noopener')
+        aperto = true
+      }
+    } catch {
+      aperto = false
+    }
+    $esporta.set({ ...$esporta.get(), copiato: false, esito: aperto ? null : { tipo: 'apertura' } })
+  }
   const esitoPagina = esporta.esito
     ? esporta.esito.tipo === 'fatto' ? t('mappa.esportaFatto', esporta.esito.percorso, esporta.esito.kb)
       : esporta.esito.tipo === 'errore'
         ? t('mappa.esportaErrore') + (esporta.esito.dettaglio ? ': ' + esporta.esito.dettaglio : '')
-        : t('mappa.copiaErrore')
+        : esporta.esito.tipo === 'apertura' ? t('mappa.aperturaErrore')
+          : t('mappa.copiaErrore')
     : esporta.copiato ? t('mappa.indirizzoCopiato') : null
 
   let corpo
@@ -873,11 +898,8 @@ function VistaCostellazione({ ctx }) {
               jsxs('div', {
                 role: 'group', 'aria-label': t('mappa.gruppoPagina'), className: 'flex items-center gap-2',
                 children: [
-                  mappa.paginaUrl ? jsx('a', {
-                    href: mappa.paginaUrl, target: '_blank', rel: 'noopener noreferrer',
-                    className: 'inline-flex h-8 items-center rounded-md border px-2.5 text-xs hover:bg-(--chrome-action-hover)',
-                    children: t('mappa.apriBrowser')
-                  }) : null,
+                  mappa.paginaUrl ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => { void apriBrowser() },
+                    children: t('mappa.apriBrowser') }) : null,
                   mappa.paginaUrl ? jsx(Button, { variant: 'outline', size: 'sm', onClick: copia, children: t('mappa.copiaIndirizzo') }) : null,
                   jsx(Button, { variant: 'outline', size: 'sm', disabled: esporta.inCorso,
                     onClick: () => { void esportaPagina(ctx) }, children: t('mappa.esportaPagina') })

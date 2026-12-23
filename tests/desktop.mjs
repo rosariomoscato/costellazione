@@ -42,6 +42,9 @@ globalThis.window = {}            // il plugin installa il bridge della pagina g
 const aree = new Map()            // area -> contribuzioni (id namespaced `<id>:<locale>`, come fa l'host)
 const dispose = []                // funzioni date a ctx.onDispose
 const chiamate = []               // ogni ctx.rest(percorso, opzioni)
+const aperti = []                 // ogni ctx.openExternal(url)
+const apertiLink = []             // ogni openExternalLink(url) dell'SDK
+let esitoApertura = true          // true: l'host apre il browser; false: l'host risponde di no
 const navigazioni = []            // host.navigate(percorso)
 const ascoltoLingua = new Set()   // ctx.i18n.onLocaleChange
 const testi = new Map()           // id -> bundle registrati con ctx.i18n.register
@@ -82,6 +85,7 @@ function contesto(extra = {}) {
     registerMany(cs) { const d = cs.map(c => ctx.register(c)); return () => d.forEach(f => f()) },
     onDispose: fn => dispose.push(fn),
     rest: async (percorso, opzioni) => { chiamate.push({ percorso, opzioni }); return risponde(percorso, opzioni) },
+    openExternal: async url => { aperti.push(url); return esitoApertura },
     i18n: {
       register: bundle => { testi.set(ID, bundle); return () => testi.delete(ID) },
       t: (chiave, ...args) => traduci(ID, chiave, args),
@@ -111,6 +115,7 @@ const SDK = {
   useValue: a => a.get(),
   usePluginI18n: id => (chiave, ...args) => traduci(id, chiave, args),
   Button: 'Button', ErrorState: 'ErrorState', ListRow: 'ListRow', StatusDot: 'StatusDot',   // componenti dell'host: bastano come nomi
+  openExternalLink: url => { apertiLink.push(url) },
   PALETTE_AREA: 'palette', ROUTES_AREA: 'routes', SIDEBAR_NAV_AREA: 'sidebar.nav'
 }
 globalThis.__COSTELLAZIONE_FINTO__ = { SDK, react: { useEffect, jsx } }
@@ -910,7 +915,7 @@ assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C
 const URL_PAGINA = 'http://localhost:8180/costellazione.html'
 const integraConUrl = async percorso => (percorso === '/pagina/integra'
   ? { ok: true, html: HTML, pagina_url: URL_PAGINA } : percorso === '/stato' ? STATO : {})
-const linkBrowser = () => trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser'))
+const linkBrowser = () => tab(albero, 'Apri nel browser')
 const testiStato = a => tutti(a, n => n.props?.role === 'status').map(n => testo(n.figli)).join(' | ')
 const descNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
 try {
@@ -918,10 +923,28 @@ try {
   plugin.register(ctx)
   risponde = integraConUrl
   smonta(); rendi(); await tick(); albero = rendi()
-  assert.ok(linkBrowser(), 'con pagina_url c’è il link-bottone «Apri nel browser»')
-  assert.equal(linkBrowser().props.href, URL_PAGINA, 'il link apre la pagina statica configurata')
-  assert.equal(linkBrowser().props.target, '_blank', 'in una nuova scheda')
-  assert.match(linkBrowser().props.rel, /noopener/, 'senza accesso alla scheda che apre')
+  assert.ok(linkBrowser(), 'con pagina_url c’è il bottone «Apri nel browser»')
+  // «Apri nel browser»: chiede all'host di aprirlo (ctx.openExternal), non è un <a target=_blank> in Electron
+  aperti.length = 0
+  premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
+  assert.deepEqual(aperti, [URL_PAGINA], 'Apri nel browser passa l’indirizzo configurato a ctx.openExternal')
+  esitoApertura = false
+  premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
+  assert.ok(testiStato(albero).includes('Non sono riuscito ad aprire il browser: usa Copia indirizzo'),
+    'se l’host non apre il browser, lo dice e rimanda a Copia indirizzo')
+  esitoApertura = true
+  // In Hermes Desktop c'è il preload: si usa openExternalLink dell'SDK, non ctx.openExternal
+  globalThis.window = { hermesDesktop: { openExternal: async () => {} } }
+  try {
+    apertiLink.length = 0; aperti.length = 0
+    albero = rendi()
+    premi(albero, 'Apri nel browser'); await tick()
+    assert.deepEqual(apertiLink, [URL_PAGINA], 'Desktop: openExternalLink con l’indirizzo configurato')
+    assert.deepEqual(aperti, [], 'Desktop: ctx.openExternal non chiamato quando c’è il preload')
+  } finally {
+    delete globalThis.window
+  }
+  albero = rendi()
   assert.ok(tab(albero, 'Copia indirizzo'), 'accanto: Copia indirizzo')
   assert.ok(tab(albero, 'Esporta pagina'), 'e Esporta pagina')
 
@@ -963,7 +986,7 @@ try {
   lingua = 'en'
   for (const fn of ascoltoLingua) fn()
   albero = rendi()
-  assert.ok(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Open in browser')), 'inglese: Apri nel browser')
+  assert.ok(tab(albero, 'Open in browser'), 'inglese: Apri nel browser')
   assert.ok(tab(albero, 'Copy address'), 'inglese: Copia indirizzo')
   assert.ok(tab(albero, 'Export page'), 'inglese: Esporta pagina')
   assert.ok(testiStato(albero).includes('Page not exported'), 'inglese: errore dell’esportazione')
@@ -987,7 +1010,7 @@ try {
   risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } : {}
   plugin.register(ctx)
   smonta(); rendi(); await tick(); albero = rendi()
-  assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser')), null,
+  assert.equal(tab(albero, 'Apri nel browser'), null,
     'senza pagina_url nessun link «Apri nel browser»')
   assert.equal(tab(albero, 'Copia indirizzo'), null, 'senza pagina_url nessun «Copia indirizzo»')
   assert.ok(tab(albero, 'Esporta pagina'), '«Esporta pagina» c’è anche senza pagina_url')
@@ -998,7 +1021,7 @@ try {
     risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML, pagina_url: cattivo } : {}
     plugin.register(ctx)
     smonta(); rendi(); await tick(); albero = rendi()
-    assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser')), null,
+    assert.equal(tab(albero, 'Apri nel browser'), null,
       `pagina_url non valido (${cattivo}): nessun link`)
     assert.equal(tab(albero, 'Copia indirizzo'), null, `pagina_url non valido (${cattivo}): nessun «Copia indirizzo»`)
     assert.ok(tab(albero, 'Esporta pagina'), `pagina_url non valido (${cattivo}): «Esporta pagina» resta`)
@@ -1007,8 +1030,10 @@ try {
   risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML, pagina_url: 'HTTPS://Host.example/out.html' } : {}
   plugin.register(ctx)
   smonta(); rendi(); await tick(); albero = rendi()
-  assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser'))?.props.href,
-    'HTTPS://Host.example/out.html', 'schema in maiuscolo: accettato')
+  assert.ok(tab(albero, 'Apri nel browser'), 'schema in maiuscolo: il bottone compare')
+  aperti.length = 0
+  premi(albero, 'Apri nel browser'); await tick()
+  assert.deepEqual(aperti, ['HTTPS://Host.example/out.html'], 'schema in maiuscolo: passa l’indirizzo a openExternal')
   smonta()
 } finally {
   if (descNavigator) Object.defineProperty(globalThis, 'navigator', descNavigator)
