@@ -17,11 +17,13 @@ import json
 import importlib.util
 from functools import lru_cache
 import os
+import re
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
@@ -412,6 +414,7 @@ def aggiorna_brain(c: ConfermaBrain):
                 if _MAPPA['stato'] != 'in_corso':
                     _MAPPA.update(stato='ferma', dati=None, errore=None, fatto=0, totale=0)
         uso = analisi[2] if analisi else {}
+        _sincronizza_statica(base)   # pagina statica gia' esportata in QUESTO archivio: si riscrive, mai far fallire
         return dict(ok=True, cartella=str(base), modo='aggiorna', **esito, indice=indice, gettone_indice=gettone_indice,
                     modello=uso.get('modello'), provider=uso.get('provider'),
                     token_in=uso.get('token_in'), token_out=uso.get('token_out'))
@@ -431,6 +434,7 @@ def crea_brain(c: ConfermaBrain):
         creazione.crea(base, docs, analisi, fonti_dir=str(scelta.fonti))
         temi = len(analisi[1]) if analisi else 0
         uso = analisi[2] if analisi else {}
+        _sincronizza_statica(base)   # aggiorna la pagina statica di QUESTO archivio solo se era gia' esportata (opt-in)
         return dict(ok=True, cartella=str(base), numero=len(docs), temi=temi,
                     modello=uso.get('modello'), provider=uso.get('provider'),
                     token_in=uso.get('token_in'), token_out=uso.get('token_out'),
@@ -599,6 +603,7 @@ def _salva_radice(dettaglio, collezione=None):
         _NUCLEO_API = None
         _PAGINA.update(firma=None, html=None)
         _MAPPA.update(stato="ferma", dati=None, errore=None, fatto=0, totale=0)
+    _sincronizza_statica()   # la radice attiva e' cambiata: la pagina statica gia' esportata si riscrive con i dati nuovi
     return {"ok": True, "file": str(percorso), "cartella": dettaglio}
 
 
@@ -667,6 +672,8 @@ def _indice_lavoro(vettori=True):
             _INDICE.update(stato="pronta" if esito["ok"] else "errore",
                            errore=None if esito["ok"] else f"qmd e' terminato con codice {esito['codice']}",
                            secondi=esito.get("secondi"), vettori=esito.get("vettori"))
+        if esito["ok"]:
+            _sincronizza_statica()   # indice completato ok: la pagina statica gia' esportata si riscrive
     except Exception as e:
         with _INDICE_SERRATURA:
             _INDICE.update(stato="errore", errore=f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300])
@@ -787,6 +794,75 @@ def _pagina_html():
     with _PAGINA_SERRATURA:
         _PAGINA.update(firma=firma, html=testo)
     return testo
+
+
+_STATICA_SERRATURA = threading.Lock()   # il file della pagina statica: scrittura atomica, un lettore non vede mai metà
+
+
+def _percorso_statico(base=None):
+    return (Path(base) if base else Path(_api_nucleo().radice)) / "output" / "costellazione.html"
+
+
+def _pagina_statica(base=None):
+    """La pagina statica esportabile: stesso modello e stessi dati del backend, senza ADATTATORE (``adattatore=False``),
+    cosi' si apre da disco o da un servizio qualsiasi senza il bridge di window.parent. ``base`` e' l'archivio
+    (default: la radice attiva): puo' essere un archivio diverso da quello attivo."""
+    api = _api_nucleo()
+    radice = Path(base) if base else api.radice
+    modello = (QUI / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
+    vista = _pagina_installata()
+    return vista.html(modello, vista.dati(api, radice), adattatore=False)
+
+
+def _scrivi_atomico(percorso, dati):
+    """File temporaneo nella stessa cartella, poi sostituzione: chi legge la pagina non vede mai un contenuto a meta'."""
+    percorso = Path(percorso)
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(percorso.parent), prefix=percorso.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(dati)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, percorso)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _sincronizza_statica(base=None):
+    """Riscrive la pagina statica esportata *in quell'archivio* (default: la radice attiva), ma solo se esiste gia'
+    (opt-in: mai creare file nuovi da soli). Non solleva mai: al massimo una riga nel registro del plugin."""
+    try:
+        percorso = _percorso_statico(base)
+        if not percorso.is_file():
+            return None
+        with _STATICA_SERRATURA:
+            dati = _pagina_statica(base).encode("utf-8")
+            _scrivi_atomico(percorso, dati)
+        return {"ok": True, "percorso": str(percorso), "bytes": len(dati)}
+    except Exception as e:
+        try:
+            _pagina_installata().annota(_api_nucleo(), f"pagina statica non aggiornata: {type(e).__name__}: {e}"[:200])
+        except Exception:
+            pass
+        return None
+
+
+@router.post("/pagina/esporta")
+def pagina_esporta():
+    """Esporta la pagina statica in ``<radice>/output/costellazione.html`` (creando ``output/`` se serve)."""
+    try:
+        with _STATICA_SERRATURA:
+            dati = _pagina_statica().encode("utf-8")
+            percorso = _percorso_statico()
+            _scrivi_atomico(percorso, dati)
+        return {"ok": True, "percorso": str(percorso), "bytes": len(dati)}
+    except Exception as e:  # mai un traceback verso il browser
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
 
 
 @router.get("/pagina")
@@ -941,8 +1017,49 @@ def pagina_domanda(d: Domanda):
 @router.get("/pagina/integra")
 def pagina_integra():
     """La pagina grande gia' pronta (lo stesso HTML di ``/pagina``) in JSON, per l'app Desktop: ``ctx.rest``
-    restituisce JSON, non HTML, e il plugin la monta in un iframe ``srcdoc`` come fa la scheda web."""
+    restituisce JSON, non HTML, e il plugin la monta in un iframe ``srcdoc`` come fa la scheda web.
+    Include ``pagina_url`` (indirizzo della pagina statica esportata, o None) per il link nel browser."""
     try:
-        return {"ok": True, "html": _pagina_html()}
+        api = _api_nucleo()
+        url = (api.valore("SB_PAGINA_URL", "") or "").strip() or None
+        if url and not _url_pagina_valida(url):
+            url = None
+        return {"ok": True, "html": _pagina_html(), "pagina_url": url}
+    except Exception as e:
+        return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}
+
+
+class PaginaUrl(BaseModel):
+    pagina_url: str = ""
+
+
+def _url_pagina_valida(url: str) -> bool:
+    """L'indirizzo della pagina statica: http o https con un nome di macchina (o un IP), senza spazi, caratteri
+    di controllo o punteggiatura da attributo HTML; niente javascript:, data: o simili. Vera validazione,
+    non un prefisso: la usa anche il Desktop (``new URL``) prima di farne un link."""
+    if not url or len(url) > 2048 or any(c.isspace() or ord(c) < 32 or c in '<>"`\\\'{}' for c in url):
+        return False
+    try:
+        parti = urlsplit(url)
+        ospite = parti.hostname or ""
+        parti.port  # una porta non numerica solleva ValueError
+    except ValueError:
+        return False
+    if parti.scheme not in ("http", "https") or not ospite or parti.username is not None or parti.password is not None:
+        return False
+    return bool(re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9A-Fa-f:]+", ospite))
+
+
+@router.post("/impostazioni/pagina")
+def imposta_pagina(c: PaginaUrl):
+    """Scrive ``pagina_url`` nel file di configurazione (le altre chiavi restano); vuota = spenta (off)."""
+    global _NUCLEO_API
+    try:
+        url = (c.pagina_url or "").strip()
+        if url and not _url_pagina_valida(url):
+            return {"ok": False, "errore": "pagina_url: serve un indirizzo http:// o https:// con il nome della macchina"}
+        percorso = _nucleo().config.scrivi({"pagina_url": url}, percorso=_file_configurazione())
+        _NUCLEO_API = None
+        return {"ok": True, "pagina_url": url or None, "file": str(percorso)}
     except Exception as e:
         return {"ok": False, "errore": f"{type(e).__name__}: {getattr(e, 'messaggio', e)}"[:300]}

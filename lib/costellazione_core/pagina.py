@@ -382,12 +382,19 @@ ADATTATORE = """<style>
 </script>"""
 
 # Nel modello, i percorsi dei file sono relativi alla pagina servita dal servizio: qui passano dal backend del plugin.
-SOSTITUZIONI = [
+# Queste sostituzioni presuppongono il bridge di window.parent (__COST_FILE, __COST_APRI, __COST_ETICHETTA,
+# __COST_IMMAGINE): nella pagina statica esportabile (adattatore=False) non si fanno.
+SOSTITUZIONI_BRIDGE = [
     ("baseCartella() + '../' + codificaPercorso(cartella + pulito)", "window.__COST_FILE(cartella + pulito)"),
     ("a.href = '../' + x.percorso.split('/').map(encodeURIComponent).join('/');", "a.href = window.__COST_FILE(x.percorso);"),
     ("window.open('../' + c.percorso.split('/').map(encodeURIComponent).join('/'), '_blank', 'noopener')",
      "window.__COST_APRI(c.percorso, chatNota)"),
     (">Apri il file</a>", ">' + window.__COST_ETICHETTA() + '</a>"),
+    ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
+    ('alt="anteprima del documento">', 'alt="anteprima del documento" onerror="window.__COST_IMMAGINE(this)">'),
+]
+# Queste riguardano il flusso della chat e restano anche nella pagina statica (non usano il bridge).
+SOSTITUZIONI_FLUSSO = [
     # il timer "cerco i passaggi… N s" della pagina si ferma solo a flusso concluso: col modello di Hermes, che
     # indugia prima del primo pezzo, la riga oscillava fra quello e "scrivo la risposta…". Si ferma ai passaggi.
     ("parti.forEach(gestisciEvento);",
@@ -395,13 +402,18 @@ SOSTITUZIONI = [
      "clearInterval(attesa); gestisciEvento(b); });"),
     ("} else if (ev === 'errore') {",   # mentre il modello scrive: il tempo trascorso invece di una riga ferma
      "} else if (ev === 'attesa') { if (!chatOut.textContent) chatNota.textContent = 'scrivo la risposta… ' + j.s + ' s'; } else if (ev === 'errore') {"),
-    ('onerror="provaImmagine(this)"', 'onerror="window.__COST_IMMAGINE(this)"'),
-    ('alt="anteprima del documento">', 'alt="anteprima del documento" onerror="window.__COST_IMMAGINE(this)">'),
 ]
+SOSTITUZIONI = SOSTITUZIONI_BRIDGE + SOSTITUZIONI_FLUSSO
 
 
-def html(modello, dati_pagina):
-    """Il modello con i dati iniettati, l'adattatore delle chiamate in testa e i percorsi dei file deviati al plugin."""
+def html(modello, dati_pagina, adattatore=True):
+    """Il modello con i dati iniettati.
+
+    Con ``adattatore=True`` (predefinito) aggiunge l'ADATTATORE delle chiamate in testa e devia i percorsi dei file
+    al plugin. Con ``adattatore=False`` costruisce la pagina statica esportabile: niente ADATTATORE e nessuna
+    sostituzione che presupponga il bridge di window.parent (percorsi/file/etichetta/pulsante apri/immagine);
+    restano titolo, h1, firma e le sostituzioni del flusso della chat (timer e attesa).
+    """
     testo = json.dumps(dati_pagina, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     pagina = modello.replace("@@DATI@@", testo, 1)
     pagina = pagina.replace("<title>Costellazione · second brain</title>", "<title>Costellazione</title>", 1)
@@ -410,9 +422,9 @@ def html(modello, dati_pagina):
     pagina = re.sub(r'<p id="firma">.*?</p>',
                     '<p id="firma"><a href="https://rosmoscato.xyz" target="_blank" rel="noopener noreferrer">Rosario Moscato</a> · Apache 2.0<br>'
                     'ricerca e chat locali: i documenti restano sul tuo computer</p>', pagina, count=1, flags=re.S)
-    for vecchio, nuovo in SOSTITUZIONI:
+    for vecchio, nuovo in (SOSTITUZIONI if adattatore else SOSTITUZIONI_FLUSSO):
         pagina = pagina.replace(vecchio, nuovo)
-    return pagina.replace("<head>", "<head>" + ADATTATORE, 1)
+    return pagina.replace("<head>", "<head>" + ADATTATORE, 1) if adattatore else pagina
 
 
 def sostituzioni_fatte(modello, pagina):

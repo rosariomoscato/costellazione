@@ -906,4 +906,115 @@ albero = renderizza(renderPagina())
 assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C:/Users/esempio/second-brain') && !testo(albero).includes('costellazione.toml'),
   'lo stato è azzerato e la sua risposta tardiva non si applica')
 
-console.log('OK desktop: spia globale, download, palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, Auto/IT/EN persistente, modello della mappa e dati invariati, pulizia, indice di ricerca dopo un aggiornamento')
+// ---------- 12. La pagina statica: link-bottone, copia indirizzo, esporta, esiti, lingua ----------
+const URL_PAGINA = 'http://localhost:8180/costellazione.html'
+const integraConUrl = async percorso => (percorso === '/pagina/integra'
+  ? { ok: true, html: HTML, pagina_url: URL_PAGINA } : percorso === '/stato' ? STATO : {})
+const linkBrowser = () => trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser'))
+const testiStato = a => tutti(a, n => n.props?.role === 'status').map(n => testo(n.figli)).join(' | ')
+const descNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+try {
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true })
+  plugin.register(ctx)
+  risponde = integraConUrl
+  smonta(); rendi(); await tick(); albero = rendi()
+  assert.ok(linkBrowser(), 'con pagina_url c’è il link-bottone «Apri nel browser»')
+  assert.equal(linkBrowser().props.href, URL_PAGINA, 'il link apre la pagina statica configurata')
+  assert.equal(linkBrowser().props.target, '_blank', 'in una nuova scheda')
+  assert.match(linkBrowser().props.rel, /noopener/, 'senza accesso alla scheda che apre')
+  assert.ok(tab(albero, 'Copia indirizzo'), 'accanto: Copia indirizzo')
+  assert.ok(tab(albero, 'Esporta pagina'), 'e Esporta pagina')
+
+  // Copia indirizzo: clipboard, con esito «Indirizzo copiato»
+  let appunti = null
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async t => { appunti = t } } }, configurable: true, writable: true })
+  premi(albero, 'Copia indirizzo'); await tick(); albero = rendi()
+  assert.equal(appunti, URL_PAGINA, 'Copia indirizzo scrive l’indirizzo negli appunti')
+  assert.ok(testiStato(albero).includes('Indirizzo copiato'), 'l’esito della copia è in una riga role=status')
+
+  // Esporta pagina: disabilitato mentre lavora, poi l'esito con percorso e KB
+  let risolviEsporta
+  const rispondeConUrl = integraConUrl
+  risponde = percorso => percorso === '/pagina/esporta' ? new Promise(r => { risolviEsporta = r }) : rispondeConUrl(percorso)
+  premi(albero, 'Esporta pagina')
+  albero = rendi()
+  assert.equal(chiamate.at(-1).percorso, '/pagina/esporta')
+  assert.equal(chiamate.at(-1).opzioni.method, 'POST')
+  assert.equal(trova(albero, n => n.tipo === 'Button' && testo(n.figli) === 'Esporta pagina').props.disabled, true,
+    'mentre esporta il bottone è disabilitato')
+  risolviEsporta({ ok: true, percorso: 'C:/note/output/costellazione.html', bytes: 5120 })
+  await tick(); albero = rendi()
+  assert.ok(testiStato(albero).includes('Pagina aggiornata: C:/note/output/costellazione.html (5.0 KB)'),
+    'esito riuscito con percorso e dimensione in KB')
+  assert.equal(trova(albero, n => n.tipo === 'Button' && testo(n.figli) === 'Esporta pagina').props.disabled, false,
+    'a lavoro finito il bottone torna attivo')
+
+  // Errore del backend e del trasporto: detti in chiaro, senza disabilitare per sempre
+  risponde = async percorso => percorso === '/pagina/esporta' ? { ok: false, errore: 'OSError: disco pieno' } : rispondeConUrl(percorso)
+  premi(albero, 'Esporta pagina'); await tick(); albero = rendi()
+  assert.ok(testiStato(albero).includes('Pagina non esportata') && testiStato(albero).includes('OSError: disco pieno'),
+    'errore del backend riportato nella riga di stato')
+  risponde = async percorso => { if (percorso === '/pagina/esporta') throw new Error('HTTP 500: Internal Server Error'); return rispondeConUrl(percorso) }
+  premi(albero, 'Esporta pagina'); await tick(); albero = rendi()
+  assert.ok(testiStato(albero).includes('Pagina non esportata') && testiStato(albero).includes('HTTP 500'),
+    'errore del trasporto riportato nella riga di stato')
+
+  // Lingua: i testi del gruppo e degli esiti cambiano
+  lingua = 'en'
+  for (const fn of ascoltoLingua) fn()
+  albero = rendi()
+  assert.ok(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Open in browser')), 'inglese: Apri nel browser')
+  assert.ok(tab(albero, 'Copy address'), 'inglese: Copia indirizzo')
+  assert.ok(tab(albero, 'Export page'), 'inglese: Esporta pagina')
+  assert.ok(testiStato(albero).includes('Page not exported'), 'inglese: errore dell’esportazione')
+  appunti = null
+  premi(albero, 'Copy address'); await tick(); albero = rendi()
+  assert.equal(appunti, URL_PAGINA)
+  assert.ok(testiStato(albero).includes('Address copied'), 'inglese: Indirizzo copiato')
+  risponde = async percorso => percorso === '/pagina/esporta' ? { ok: true, percorso: 'C:/note/output/costellazione.html', bytes: 5120 } : rispondeConUrl(percorso)
+  premi(albero, 'Export page'); await tick(); albero = rendi()
+  assert.ok(testiStato(albero).includes('Page updated: C:/note/output/costellazione.html (5.0 KB)'), 'inglese: esito dell’esportazione')
+  assert.equal(testi.get(ID).it.mappa.apriBrowser, 'Apri nel browser')
+  assert.equal(testi.get(ID).en.mappa.apriBrowser, 'Open in browser')
+  assert.equal(testi.get(ID).it.mappa.copiaIndirizzo, 'Copia indirizzo')
+  assert.equal(testi.get(ID).en.mappa.copiaIndirizzo, 'Copy address')
+  assert.equal(testi.get(ID).it.mappa.esportaPagina, 'Esporta pagina')
+  assert.equal(testi.get(ID).en.mappa.esportaPagina, 'Export page')
+  lingua = 'it'
+  for (const fn of ascoltoLingua) fn()
+
+  // Senza pagina_url: niente link né copia; Esporta pagina resta
+  risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } : {}
+  plugin.register(ctx)
+  smonta(); rendi(); await tick(); albero = rendi()
+  assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser')), null,
+    'senza pagina_url nessun link «Apri nel browser»')
+  assert.equal(tab(albero, 'Copia indirizzo'), null, 'senza pagina_url nessun «Copia indirizzo»')
+  assert.ok(tab(albero, 'Esporta pagina'), '«Esporta pagina» c’è anche senza pagina_url')
+  smonta()
+
+  // Un pagina_url non valido (da un file manomesso o da un backend vecchio) non diventa un link
+  for (const cattivo of ['javascript:alert(1)', 'data:text/html,x', 'http://x" onmouseover="alert(1)', 'http://x<junk>', 'https://', 'file:///C:/x']) {
+    risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML, pagina_url: cattivo } : {}
+    plugin.register(ctx)
+    smonta(); rendi(); await tick(); albero = rendi()
+    assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser')), null,
+      `pagina_url non valido (${cattivo}): nessun link`)
+    assert.equal(tab(albero, 'Copia indirizzo'), null, `pagina_url non valido (${cattivo}): nessun «Copia indirizzo»`)
+    assert.ok(tab(albero, 'Esporta pagina'), `pagina_url non valido (${cattivo}): «Esporta pagina» resta`)
+    smonta()
+  }
+  risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML, pagina_url: 'HTTPS://Host.example/out.html' } : {}
+  plugin.register(ctx)
+  smonta(); rendi(); await tick(); albero = rendi()
+  assert.equal(trova(albero, n => n.tipo === 'a' && testo(n.figli).includes('Apri nel browser'))?.props.href,
+    'HTTPS://Host.example/out.html', 'schema in maiuscolo: accettato')
+  smonta()
+} finally {
+  if (descNavigator) Object.defineProperty(globalThis, 'navigator', descNavigator)
+  else delete globalThis.navigator
+  lingua = 'it'
+  for (const fn of ascoltoLingua) fn()
+}
+
+console.log('OK desktop: spia globale, download, palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, Auto/IT/EN persistente, modello della mappa e dati invariati, pulizia, indice di ricerca dopo un aggiornamento, pagina statica (link, copia, esporta)')
