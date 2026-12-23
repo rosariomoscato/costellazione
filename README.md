@@ -42,6 +42,7 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 - Scegli **Auto**, **Italiano** o **English** nel plugin. Auto segue Hermes e usa l'inglese se la lingua non è supportata. La scelta resta sul dispositivo e non cambia Hermes né traduce le note. La nuova lingua si applica subito ai comandi e alla spia. Per applicarla anche alla mappa aperta, usa **Ricarica** dopo aver terminato la chat: la ricarica azzera la conversazione nella mappa.
 - Fai clic sulla spia nella barra inferiore per aprire **Stato**. Il colore sintetizza l'ultimo esito noto: verde per indice pronto, giallo per aggiornamento o vettori mancanti, rosso per errore, grigio se mancano configurazione o dati. Non è un monitor continuo di QMD.
 - Per salvare una fonte usa **Scarica il file**. Desktop verifica dimensione e SHA-256 prima del salvataggio. Per file oltre 4 MiB usa la dashboard web. Aggiorna insieme plugin Desktop e backend: serve la rotta `POST /pagina/file-json` del plugin.
+- **Pagina per il telefono (statica)**: **Esporta pagina** scrive `output\costellazione.html` nella cartella delle note; si apre in qualsiasi browser e sul telefono si vede a tutto schermo. Si rigenera da sola, dopo creazione, aggiornamento o indice completato, solo se il file esiste già. **Apri nel browser** e **Copia indirizzo** compaiono se in configurazione c'è `pagina_url` (l'indirizzo dove un tuo servizio pubblica la cartella). Aperta da disco il filtro per titolo funziona sempre; ricerca semantica e chat solo se la serve un servizio con `/api/cerca` e `/api/chiedi`.
 
 ## Requisiti
 
@@ -99,6 +100,7 @@ collezione = "wiki"       # nome della collezione in QMD che contiene le note
 passaggi = 6          # quanti brani la chat legge
 max_token = 900       # lunghezza massima della risposta
 # ragionamento = "none"  # facoltativo: togli il commento per scegliere Veloce
+# pagina_url = "https://mio-pc.tailnet.ts.net/secondbrain/output/costellazione.html"  # facoltativo: link alla pagina statica esportata
 ```
 
 `ragionamento` è lo sforzo di ragionamento chiesto al modello per la chat; senza quella riga vale
