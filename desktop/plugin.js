@@ -22,17 +22,17 @@
 // - errori in pagina (trasporto assente, backend che rifiuta, `ok: false`, risposta fuori formato) con
 //   "Riprova"; testi in italiano e inglese con `ctx.i18n.register` (chiavi come percorso a punti);
 // - pulizia: lo stato vive in atomi del plugin e si azzera in `ctx.onDispose`, che toglie anche il bridge;
-//   una lettura tardiva (dopo il dispose, o superata da una più recente) non si applica; le voci con testo
-//   fisso (palette, pagina, barra) si registrano di nuovo al cambio di lingua.
+//   una lettura tardiva (dopo il dispose, o superata da una più recente) non si applica; solo il comando della
+//   palette si registra di nuovo al cambio di lingua.
 //
-// Fuori da questo incremento (Fase 3): spia di stato nella barra di stato.
-// Limite noto: i file delle note (`/pagina/file`) in Desktop non si scaricano dal bridge (risposta 501).
+// La spia globale apre la tab Stato anche quando la pagina è già montata.
+// ctx.rest accetta solo JSON: le fonti arrivano dal backend del plugin in base64.
 
 import {
-  Button, ErrorState, ListRow, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, StatusDot,
-  atom, host, usePluginI18n, useValue
+  Button, ErrorState, ListRow, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, STATUSBAR_AREAS, StatusDot,
+  atom, host, useValue
 } from '@hermes/plugin-sdk'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
 const ID = 'costellazione'
@@ -53,6 +53,10 @@ const TAB_STATO = 'stato'
 
 const TESTI = {
   it: {
+    lingua: 'it', selettore: 'Lingua di Costellazione',
+    bridge: { chiamata: 'chiamata non prevista',
+      trasporto: 'ctx.rest non è disponibile in questa versione di Hermes Desktop', errore: 'errore sconosciuto' },
+    spia: { good: 'Pronta', warn: 'Indice da aggiornare, in corso o vettori mancanti', bad: 'Errore', muted: 'Non configurata o stato ignoto' },
     nav: { etichetta: 'Costellazione' },
     scelta: { apri: 'Apri un Second Brain esistente', nuovo: 'Crea un nuovo Second Brain',
       guida: 'Apri la cartella che contiene raw/ e wiki/, non una delle due. Va bene anche una raccolta Markdown.',
@@ -93,7 +97,10 @@ const TESTI = {
       aggiorna: 'Aggiorna',
       riprova: 'Riprova',
       aggiornato: ora => `Aggiornato alle ${ora}`,
+      scarica: 'Scarica il file',
       errore: {
+        file: 'File non disponibile. Riprova o usa la dashboard web.',
+        dimensione: 'Oltre 4 MiB: usa la dashboard web per scaricare il file.',
         titolo: 'Non riesco a leggere lo stato',
         trasporto: 'Questa versione di Hermes Desktop non espone ctx.rest ai plugin: aggiorna l\'app per leggere lo stato qui.',
         backend: 'Il backend del plugin ha segnalato un errore',
@@ -104,6 +111,7 @@ const TESTI = {
     mappa: {
       carico: 'Preparo la costellazione…',
       ricarica: 'Ricarica',
+      linguaInSospeso: 'Ricarica per applicare la nuova lingua alla mappa. Perderai la chat corrente.',
       cornice: 'La costellazione delle tue note',
       nonDisponibile: 'Il backend non ha restituito la pagina.',
       errore: { titolo: 'Non riesco a preparare la costellazione' }
@@ -126,6 +134,10 @@ const TESTI = {
     }
   },
   en: {
+    lingua: 'en', selettore: 'Costellazione language',
+    bridge: { chiamata: 'unexpected request',
+      trasporto: 'ctx.rest is unavailable in this version of Hermes Desktop', errore: 'unknown error' },
+    spia: { good: 'Ready', warn: 'Index pending, updating or missing vectors', bad: 'Error', muted: 'Not configured or unknown status' },
     nav: { etichetta: 'Costellazione' },
     scelta: { apri: 'Open an existing Second Brain', nuovo: 'Create a new Second Brain',
       guida: 'Open the folder containing raw/ and wiki/, not either subfolder. A Markdown collection also works.',
@@ -166,7 +178,10 @@ const TESTI = {
       aggiorna: 'Refresh',
       riprova: 'Retry',
       aggiornato: ora => `Updated at ${ora}`,
+      scarica: 'Download file',
       errore: {
+        file: 'File unavailable. Retry or use the web dashboard.',
+        dimensione: 'Over 4 MiB: use the web dashboard to download this file.',
         titolo: 'Cannot read the status',
         trasporto: 'This version of Hermes Desktop does not expose ctx.rest to plugins: update the app to read the status here.',
         backend: 'The plugin backend reported an error',
@@ -177,6 +192,7 @@ const TESTI = {
     mappa: {
       carico: 'Preparing the constellation…',
       ricarica: 'Reload',
+      linguaInSospeso: 'Reload to apply the new language to the map. You will lose your chat history.',
       cornice: 'The constellation of your notes',
       nonDisponibile: 'The backend did not return the page.',
       errore: { titolo: 'Cannot prepare the constellation' }
@@ -211,9 +227,18 @@ let letturaPagina = 0    // idem per la pagina grande
 let letturaIndice = 0    // il controllo periodico dello stato dell'indice: una risposta più vecchia non si applica
 let timerIndice = null
 
-const traduttore = ctx => (chiave, ...args) => {
-  const i18n = ctx.i18n
-  return i18n && typeof i18n.t === 'function' ? i18n.t(chiave, ...args) : chiave
+// Solo il plugin: Auto delega al catalogo SDK, che ripiega su en.
+const $preferenza = atom('auto')
+const $lingua = atom('en')
+const normalizzaLingua = v => v === 'it' || v === 'en' ? v : 'auto'
+function traduci(lingua, chiave, ...args) {
+  const valore = chiave.split('.').reduce((n, k) => n?.[k], TESTI[lingua])
+  return typeof valore === 'function' ? valore(...args) : valore ?? chiave
+}
+const traduttore = () => (chiave, ...args) => traduci($lingua.get(), chiave, ...args)
+function useTraduttore() {
+  const lingua = useValue($lingua)
+  return (chiave, ...args) => traduci(lingua, chiave, ...args)
 }
 
 // Il motivo di un fallimento: l'errore del trasporto (`.message`) o quello del backend (`errore`), corto.
@@ -226,12 +251,12 @@ function motivo(e) {
 
 // La risposta di /stato diventa lo stato della pagina. Tre modi di fallire, tutti visibili:
 // il backend dice `ok: false` (la convenzione delle altre rotte), oppure non è un oggetto.
-function valuta(risposta, t) {
+function valuta(risposta) {
   const errore = testo => ({ stato: 'errore', dati: null, errore: testo, quando: Date.now() })
-  if (!risposta || typeof risposta !== 'object' || Array.isArray(risposta)) return errore(t('pagina.errore.nonValida'))
+  if (!risposta || typeof risposta !== 'object' || Array.isArray(risposta)) return errore({ chiave: 'pagina.errore.nonValida' })
   if (risposta.ok !== true) {
     const perche = motivo(risposta)
-    return errore(perche ? `${t('pagina.errore.backend')} (${perche})` : t('pagina.errore.backend'))
+    return errore({ chiave: 'pagina.errore.backend', dettaglio: perche })
   }
   return { stato: 'pronta', dati: risposta, errore: null, quando: Date.now() }
 }
@@ -240,39 +265,65 @@ function valuta(risposta, t) {
 // nell'atomo, e solo se questa è ancora la lettura più recente (dopo il dispose, o dopo una
 // lettura più recente, una risposta tardiva si scarta).
 async function leggiStato(ctx) {
-  const t = traduttore(ctx)
   const nr = ++lettura
   const fallisci = testo => { if (nr === lettura) $vista.set({ stato: 'errore', dati: null, errore: testo, quando: Date.now() }) }
-  if (typeof ctx.rest !== 'function') return fallisci(t('pagina.errore.trasporto'))
+  if (typeof ctx.rest !== 'function') return fallisci({ chiave: 'pagina.errore.trasporto' })
   $vista.set({ ...$vista.get(), stato: 'carico', errore: null })   // i dati precedenti restano finché arrivano i nuovi
   try {
     const risposta = await ctx.rest(ROTTA_STATO, { timeoutMs: TIMEOUT_LETTURA_MS })
-    if (nr === lettura) $vista.set(valuta(risposta, t))
+    if (nr === lettura) $vista.set(valuta(risposta))
   } catch (e) {
-    fallisci(`${t('pagina.errore.generico')} (${motivo(e)})`)
+    fallisci({ chiave: 'pagina.errore.generico', dettaglio: motivo(e) })
   }
 }
 
 // La pagina grande: una lettura per attivazione (o su "Ricarica" / "Riprova"); l'HTML resta nell'atomo
 // finché il plugin vive, così cambiare tab non ricostruisce la costellazione.
 async function leggiPagina(ctx) {
-  const t = traduttore(ctx)
   const nr = ++letturaPagina
   const fallisci = errore => { if (nr === letturaPagina) $mappa.set({ stato: 'errore', html: null, errore }) }
-  if (typeof ctx.rest !== 'function') return fallisci(t('pagina.errore.trasporto'))
+  if (typeof ctx.rest !== 'function') return fallisci({ chiave: 'pagina.errore.trasporto' })
   $mappa.set({ ...$mappa.get(), stato: 'carico', errore: null })
   try {
     const risposta = await ctx.rest(ROTTA_PAGINA, { timeoutMs: TIMEOUT_PAGINA_MS })
     if (nr !== letturaPagina) return
-    if (!risposta || typeof risposta !== 'object' || Array.isArray(risposta)) return fallisci(t('pagina.errore.nonValida'))
+    if (!risposta || typeof risposta !== 'object' || Array.isArray(risposta)) return fallisci({ chiave: 'pagina.errore.nonValida' })
     if (risposta.ok !== true) {
       const perche = motivo(risposta)
-      return fallisci(perche ? `${t('pagina.errore.backend')} (${perche})` : t('pagina.errore.backend'))
+      return fallisci({ chiave: 'pagina.errore.backend', dettaglio: perche })
     }
-    if (typeof risposta.html !== 'string' || !risposta.html) return fallisci(t('mappa.nonDisponibile'))
-    $mappa.set({ stato: 'pronta', html: risposta.html, errore: null })
+    if (typeof risposta.html !== 'string' || !risposta.html) return fallisci({ chiave: 'mappa.nonDisponibile' })
+    $mappa.set({ stato: 'pronta', html: risposta.html, lingua: $lingua.get(), errore: null })
   } catch (e) {
-    fallisci(`${t('pagina.errore.generico')} (${motivo(e)})`)
+    fallisci({ chiave: 'pagina.errore.generico', dettaglio: motivo(e) })
+  }
+}
+
+const MAX_FILE_DESKTOP = 4 * 1024 * 1024
+const TIPI_FILE = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+
+async function leggiFile(ctx, url, metodo, fallimento) {
+  const t = traduttore()
+  const errore = () => fallimento(400, t('pagina.errore.file'))
+  const query = new URLSearchParams(url.slice(url.indexOf('?')))
+  const nome = query.get('percorso')?.replaceAll('\\', '/')
+  if (metodo !== 'GET' || query.size !== 1 || !nome || nome.startsWith('/') || nome.includes(':') || nome.split('/').includes('..')) return errore()
+  try {
+    const dati = await ctx.rest('/pagina/file-json', { method: 'POST', body: { percorso: nome }, timeoutMs: TIMEOUT_BRIDGE_MS })
+    if (dati?.errore === 'dimensione') return fallimento(413, t('pagina.errore.dimensione'))
+    if (dati?.ok !== true || !Number.isInteger(dati.dimensione) || dati.dimensione < 0 || dati.dimensione > MAX_FILE_DESKTOP ||
+        typeof dati.base64 !== 'string' || dati.base64.length !== 4 * Math.ceil(dati.dimensione / 3)) return errore()
+    const binario = atob(dati.base64)
+    if (binario.length !== dati.dimensione) return errore()
+    const bytes = new Uint8Array(binario.length)
+    for (let i = 0; i < bytes.length; i++) bytes[i] = binario.charCodeAt(i)
+    const hash = await crypto.subtle.digest('SHA-256', bytes)
+    if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('') !== dati.sha256) return errore()
+    const est = nome.split('.').pop().toLowerCase()
+    const tipo = Object.hasOwn(TIPI_FILE, est) ? TIPI_FILE[est] : 'application/octet-stream'
+    return new Response(bytes, { headers: { 'Content-Type': tipo } })
+  } catch {
+    return fallimento(500, t('pagina.errore.file'))
   }
 }
 
@@ -283,6 +334,7 @@ async function leggiPagina(ctx) {
 // In Desktop `ctx.rest` bufferizza: per la chat gli eventi arrivano tutti insieme da /pagina/domanda e qui
 // si ricornificano in un unico blocco SSE, consegnato da body.getReader() in una lettura sola e poi done.
 function creaBridge(ctx) {
+  const t = traduttore()
   const risposta = (status, dati, testo) => {
     const corpo = testo ?? (dati === undefined ? '' : JSON.stringify(dati))
     return {
@@ -302,9 +354,10 @@ function creaBridge(ctx) {
 
   return async function authedFetch(url, opzioni) {
     const u = String(url)
-    if (!u.startsWith(NAMESPACE)) return fallimento(404, `chiamata non prevista: ${u}`)
+    if (!u.startsWith(NAMESPACE)) return fallimento(404, `${t('bridge.chiamata')}: ${u}`)
     const percorso = u.slice(NAMESPACE.length).split('?')[0]
     const metodo = String((opzioni && opzioni.method) || 'GET').toUpperCase()
+    if (percorso === '/pagina/file') return leggiFile(ctx, u, metodo, fallimento)
     let corpo = opzioni && opzioni.body
     if (typeof corpo === 'string') {
       try {
@@ -313,8 +366,7 @@ function creaBridge(ctx) {
         // non è JSON: passa tale quale, lo stesso farebbe la dashboard
       }
     }
-    if (percorso.indexOf('/pagina/file') === 0) return fallimento(501, 'In Hermes Desktop i file delle note non si aprono da qui')
-    if (typeof ctx.rest !== 'function') return fallimento(500, 'ctx.rest non è disponibile in questa versione di Hermes Desktop')
+    if (typeof ctx.rest !== 'function') return fallimento(500, t('bridge.trasporto'))
     const opzioniRest = { method: metodo }
     if (corpo !== undefined && corpo !== null) opzioniRest.body = corpo
     try {
@@ -337,12 +389,12 @@ function creaBridge(ctx) {
       const dati = await ctx.rest(percorso, { ...opzioniRest, timeoutMs: TIMEOUT_BRIDGE_MS })
       return risposta(200, dati)   // lo stesso status della dashboard: l'esito sta nel payload (ok, errore)
     } catch (e) {
-      return fallimento(500, motivo(e) || 'errore sconosciuto')
+      return fallimento(500, motivo(e) || t('bridge.errore'))
     }
   }
 }
 
-const ora = quando => new Date(quando).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const ora = quando => new Date(quando).toLocaleTimeString($lingua.get(), { hour: '2-digit', minute: '2-digit' })
 
 // Le righe dello stato: solo i campi che la risposta porta davvero, letti senza fidarsi delle forme.
 function righe(dati, t) {
@@ -379,7 +431,8 @@ function righe(dati, t) {
 }
 
 // L'errore condiviso dalle due viste: stesso pannello, stesso "Riprova".
-function pannelloErrore(titolo, descrizione, t, leggi) {
+function pannelloErrore(titolo, { chiave, dettaglio }, t, leggi) {
+  const descrizione = dettaglio ? `${t(chiave)} (${dettaglio})` : t(chiave)
   return jsx('div', {
     className: 'flex flex-1 items-center justify-center',
     children: jsx(ErrorState, {
@@ -394,7 +447,7 @@ const $scelta = atom({})
 
 // La concessione del picker non modifica il TOML. Scriviamo solo dopo conferma.
 // L'indice di ricerca dopo un aggiornamento: la conferma, poi lo stato letto ogni secondo finché QMD non ha finito.
-async function aggiornaIndice(ctx, scelta, attuale, tr) {
+async function aggiornaIndice(ctx, scelta, attuale) {
   const r = await ctx.rest('/brain/indice', { method: 'POST', body: { gettone: scelta.aggiornato.gettone_indice }, timeoutMs: 120000 })
   if (!attuale()) return
   if (!r?.ok) {      // rifiutato (indice occupato, QMD non risponde, raccolta scomparsa): rapporto e conferma restano
@@ -402,11 +455,13 @@ async function aggiornaIndice(ctx, scelta, attuale, tr) {
     const chiuso = Boolean(r?.definitiva) && !diNuovo      // definitivo (conferma scaduta): il bottone non resta
     $scelta.set({ aggiornato: { ...scelta.aggiornato, indice: diNuovo ? 'attiva' : chiuso ? null : scelta.aggiornato.indice,
                                 gettone_indice: diNuovo ? r.gettone : chiuso ? undefined : scelta.aggiornato.gettone_indice },
-                  errore: true, titoloErrore: tr('indiceErrore'), dettaglio: motivo(r) })
+                  errore: true, titoloErrore: 'indiceErrore', dettaglio: motivo(r) })
     return
   }
   letturaIndice += 1
   const nr = letturaIndice
+  indiceDaAggiornare = false
+  $tonoIndice.set('warn')
   $scelta.set({ aggiornato: scelta.aggiornato, indiceInCorso: true })
   const guarda = tentativi => {
     timerIndice = setTimeout(async () => {
@@ -417,11 +472,18 @@ async function aggiornaIndice(ctx, scelta, attuale, tr) {
       const ora = $scelta.get()
       if (!ora.indiceInCorso) return
       const archivio = { ...ora.aggiornato, gettone_indice: undefined, indice: null }
-      if (s?.stato === 'pronta') { $scelta.set({ aggiornato: archivio, fatto: 'indiceAggiornato', secondi: s.secondi?.update ?? '—', vettori: Boolean(s.vettori) }); return }
-      const fallito = dettaglio => $scelta.set({ aggiornato: archivio, errore: true, titoloErrore: tr('indiceErrore'), dettaglio })
+      if (s?.stato === 'pronta') {
+        $tonoIndice.set(tonoIndice(s))
+        $scelta.set({ aggiornato: archivio, fatto: 'indiceAggiornato', secondi: s.secondi?.update ?? '—', vettori: Boolean(s.vettori) })
+        return
+      }
+      const fallito = (dettaglio, chiave) => {
+        $tonoIndice.set('bad')
+        $scelta.set({ aggiornato: archivio, errore: true, titoloErrore: 'indiceErrore', dettaglio, chiave })
+      }
       if (s?.stato === 'errore') { fallito(motivo(s)); return }
-      if (s?.stato === 'ferma') { fallito(tr('indiceRicaricato')); return }      // il servizio è stato ricaricato: il lavoro è perduto
-      if (tentativi <= 0) { fallito(tr('indiceTimeout')); return }
+      if (s?.stato === 'ferma') { fallito(null, 'indiceRicaricato'); return }      // il servizio è stato ricaricato: il lavoro è perduto
+      if (tentativi <= 0) { fallito(null, 'indiceTimeout'); return }
       guarda(tentativi - 1)
     }, 1000)
   }
@@ -429,7 +491,7 @@ async function aggiornaIndice(ctx, scelta, attuale, tr) {
 }
 
 function Selettore({ ctx }) {
-  const t = usePluginI18n(ID)
+  const t = useTraduttore()
   const scelta = useValue($scelta)
   if (!ctx.files?.requestFolder || !ctx.rest) return null
   const tr = (id, ...args) => t('scelta.' + id, ...args)
@@ -471,12 +533,16 @@ function Selettore({ ctx }) {
         if (!attuale()) return
         letturaPagina += 1
         $mappa.set(INIZIALE_MAPPA())
+        if (r.indice === 'aggiorna' || r.indice === 'attiva') {
+          indiceDaAggiornare = true
+          $tonoIndice.set('warn')
+        }
         $scelta.set({ aggiornato: r })
         await leggiStato(ctx)
         if ($tab.get() === TAB_COSTELLAZIONE) void leggiPagina(ctx)
         return
       }
-      if (azione === 'aggiornaIndice') { await aggiornaIndice(ctx, scelta, attuale, tr); return }
+      if (azione === 'aggiornaIndice') { await aggiornaIndice(ctx, scelta, attuale); return }
       if (azione === 'attiva') {
         const r = await ctx.rest('/brain/attiva', { method: 'POST', body: { gettone: scelta.archivio?.gettone ?? scelta.aggiornato?.gettone_indice }, timeoutMs: 120000 })
         if (!attuale()) return
@@ -491,6 +557,7 @@ function Selettore({ ctx }) {
       if (!attuale()) return
       letturaPagina += 1
       $mappa.set(INIZIALE_MAPPA())
+      indiceDaAggiornare = false
       $scelta.set({ fatto: azione === 'attiva' ? 'attivato' : 'fatto' })
       await leggiStato(ctx)
       if ($tab.get() === TAB_COSTELLAZIONE && $scelta.get().fatto) void leggiPagina(ctx)
@@ -540,13 +607,13 @@ function Selettore({ ctx }) {
     fase || aggiornamento || aggiornato
       ? jsx(Button, { variant: 'outline', size: 'sm', onClick: () => $scelta.set({}), children: tr(archivio || aggiornato ? 'chiudi' : 'annulla') })
       : bottone('nuovo'),
-    scelta.errore ? jsx('span', { role: 'alert', children: [scelta.titoloErrore ?? tr('errore'), scelta.dettaglio].filter(Boolean).join(': ') }) : null,
+    scelta.errore ? jsx('span', { role: 'alert', children: [scelta.titoloErrore === '' ? '' : tr(scelta.titoloErrore ?? 'errore'), scelta.chiave ? tr(scelta.chiave) : scelta.dettaglio].filter(Boolean).join(': ') }) : null,
     scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto, scelta.secondi, scelta.vettori) }) : null
   ] })
 }
 
 function VistaStato({ ctx }) {
-  const t = usePluginI18n(ID)
+  const t = useTraduttore()
   const vista = useValue($vista)
   const inCorso = vista.stato === 'carico'
   const dati = vista.stato === 'errore' ? null : vista.dati
@@ -587,9 +654,120 @@ function VistaStato({ ctx }) {
   })
 }
 
+// pagina.html monta il modello e l’adattatore italiani. Traduciamo soltanto
+// le loro diciture fisse, mai il JSON delle note o i dati ricevuti dal bridge.
+const MAPPA_EN = [
+  ['<html lang="it">', '<html lang="en">'],
+  ['le tue note, collegate', 'your notes, connected'],
+  ['ricerca e chat locali: i documenti restano sul tuo computer', 'local search and chat: your documents stay on your computer'],
+  ['Riduci il pannello', 'Collapse panel'],
+  ['Scatta una foto della costellazione (PNG)', 'Save a snapshot of the constellation (PNG)'],
+  ['aggiornata <span', 'updated <span'],
+  ['Cerca un articolo…', 'Search for an article…'],
+  ['ricerca locale', 'local search'],
+  ['Chiedi al Second Brain: la risposta usa solo i passaggi della knowledge base', 'Ask your Second Brain: answers use only passages from your knowledge base'],
+  ["Chiedi al Second Brain: serve il servizio sul PC (apri la pagina dall\\'indirizzo Tailscale)", 'Ask your Second Brain: the local service is required'],
+  ['Chiedi al Second Brain', 'Ask your Second Brain'],
+  ['>Chiedi<', '>Ask<'],
+  ["Cambia disposizione e ripete l'entrata", 'Change the layout and replay the animation'],
+  ['Rimescola', 'Shuffle'],
+  ['Adatta la costellazione alla finestra', 'Fit the constellation to the window'],
+  ['>Adatta<', '>Fit<'],
+  ['Mostra o nasconde i titoli dei punti più collegati', 'Toggle titles for the most connected nodes'],
+  ['Etichette: sì', 'Labels: yes'],
+  ['Etichette: ', 'Labels: '],
+  ['Attiva o ferma gli effetti in movimento', 'Toggle motion effects'],
+  ['Effetti: sì', 'Effects: yes'],
+  ['Effetti: ', 'Effects: '],
+  ["'sì' : 'no'", "'yes' : 'no'"],
+  ['Riapri il pannello', 'Reopen panel'],
+  ['rotella o pizzico: zoom', 'scroll or pinch to zoom'],
+  ['trascina lo sfondo: sposta', 'drag the background to pan'],
+  ['trascina un punto: lo muove', 'drag a node to move it'],
+  ['clic su un punto: evidenzia i vicini', 'click a node to highlight its neighbors'],
+  ['clic sul vuoto o Esc: toglie', 'click empty space or press Esc to clear'],
+  ['Trascina per allargare o stringere (doppio clic: larghezza standard)', 'Drag to resize (double-click to reset width)'],
+  ["Torna all'articolo precedente", 'Back to previous article'],
+  ['Chiudi (Esc)', 'Close (Esc)'],
+  ['Che cosa vuoi sapere? Rispondo solo con gli articoli della knowledge base', 'What would you like to know? Answers use only articles from your knowledge base'],
+  ['Errore: ', 'Error: '],
+  [' (riga ', ' (line '],
+  ['fonte in raw', 'source in raw'],
+  ['Fonte in raw · usata da ', 'Source in raw · used by '],
+  ["' articoli", "' articles"],
+  [' link in entrata', ' incoming links'],
+  ["' vicini'", "' neighbors'"],
+  ["' collegamenti'", "' links'"],
+  ["' fonti'", "' sources'"],
+  ['Documento in <code>', 'Document in <code>'],
+  ["sfuggi(f.genere || 'file')", "sfuggi(f.genere === 'immagine' ? 'image' : f.genere === 'testo' ? 'text' : f.genere === 'documento' ? 'document' : f.genere || 'file')"],
+  [', citato da ', ', cited by '],
+  ["' articol' + (usata.length === 1 ? 'o' : 'i')", "' article' + (usata.length === 1 ? '' : 's')"],
+  ['anteprima del documento', 'document preview'],
+  ['Apri il file', 'Open file'],
+  ['Testo in una scheda', 'Open text in a tab'],
+  ['Mostra qui', 'Show here'],
+  ['Nascondi', 'Hide'],
+  ['Articoli correlati', 'Related articles'],
+  ['<h4>Fonti</h4>', '<h4>Sources</h4>'],
+  ['Il browser ha bloccato la nuova scheda: consentila e riprova.', 'The browser blocked the new tab. Allow it and try again.'],
+  ['Fonti in raw', 'Sources in raw'],
+  ['Le note, i libri e i documenti da cui nascono gli articoli', 'Notes, books and documents used to write the articles'],
+  ['Cerca un articolo o fai una domanda…', 'Search for an article or ask a question…'],
+  ['ricerca semantica · Invio', 'semantic search · Enter'],
+  ['Scrivi una domanda e premi Invio: risponde il motore di ricerca sul PC. Mentre scrivi, il filtro guarda titoli e descrizioni.', 'Type a question and press Enter to search on your computer. As you type, the filter checks titles and descriptions.'],
+  ['Il servizio sul PC non risponde (file aperto da disco o PC spento): la ricerca guarda solo titoli e descrizioni.', 'The local service is unavailable. Search only checks titles and descriptions.'],
+  ['Ricerca semantica non disponibile (', 'Semantic search unavailable ('],
+  ['): ecco il filtro locale.', '): showing local matches.'],
+  ["'Articoli'", "'Articles'"],
+  ['Nulla di pertinente nella knowledge base.', 'No relevant results in the knowledge base.'],
+  ["'articolo', 'articoli'", "'article', 'articles'"],
+  ["'fonte', 'fonti'", "'source', 'sources'"],
+  ['cerco nella knowledge base…', 'searching the knowledge base…'],
+  ['riscaldamento del motore di ricerca…', 'warming up the search engine…'],
+  ['il servizio non ha risposto', 'the service did not respond'],
+  ['il servizio sul PC non risponde', 'the local service is not responding'],
+  ['passaggi trovati in ', 'passages found in '],
+  [' s: ora scrivo la risposta', ' s: writing the answer'],
+  ['Non riesco a rispondere: ', 'Unable to answer: '],
+  ["'restano '", "'remaining: '"],
+  [' $ nel mese', ' $ this month'],
+  ['scrivi una domanda di almeno 3 caratteri', 'enter a question with at least 3 characters'],
+  ["La chat ha bisogno del servizio sul PC: apri la pagina dall\\'indirizzo del servizio (quello Tailscale), non dal file salvato.", 'Chat requires the local service. Open the service page instead of the saved file.'],
+  ['preparo la risposta…', 'preparing the answer…'],
+  ['cerco i passaggi…', 'finding passages…'],
+  ['scrivo la risposta…', 'writing the answer…'],
+  [".replace('.', ',')", ''],
+  ['chiamata non prevista: ', 'unexpected request: '],
+  ['Apri la dashboard web per scaricare il file', 'Open the web dashboard to download the file'],
+  ['File non disponibile. Riprova', 'File unavailable. Try again'],
+  ['Risposta: non salvata', 'Answer: not saved'],
+  ['Risposta: ', 'Answer: '],
+  ["Veloce: il modello risponde subito, senza ragionare prima. Ragionata: pensa prima di rispondere, con l'impostazione di Hermes. La scelta resta salvata nella configurazione del plugin.", 'Fast: the model answers immediately without reasoning first. Reasoned: the model thinks before answering, using the Hermes setting. Your choice is saved in the plugin settings.'],
+  ['"veloce"', '"fast"'],
+  ['"ragionata"', '"reasoned"']
+]
+
+function paginaInglese(html) {
+  // Il backend inserisce JSON compatto su una riga, anche per note multilinea.
+  // Se il formato cambia, non tentare sostituzioni su dati non delimitati.
+  const inizio = html.indexOf('\nconst DATI = ')
+  const fine = html.indexOf('\n', inizio + 1)
+  if (inizio < 0 || fine < 0 || !html.slice(inizio, fine).trimEnd().endsWith('};')) return html
+  const traduciModello = s => {
+    for (const [it, en] of MAPPA_EN) s = s.replaceAll(it, en)
+    return s
+  }
+  return traduciModello(html.slice(0, inizio)) + html.slice(inizio, fine) + traduciModello(html.slice(fine))
+}
+
 function VistaCostellazione({ ctx }) {
-  const t = usePluginI18n(ID)
+  const t = useTraduttore()
   const mappa = useValue($mappa)
+  // La lingua del documento resta fissa: modificare srcDoc azzererebbe anche la chat.
+  const lingua = mappa.lingua
+  const srcDoc = useMemo(() => lingua === 'en' && mappa.html ? paginaInglese(mappa.html) : mappa.html,
+    [lingua, mappa.html])
 
   // Una lettura per attivazione: se la pagina c'è già resta (cambiare tab non ricostruisce la costellazione).
   // Il bridge è installato da register(): l'iframe lo trova in window.parent appena si monta.
@@ -606,7 +784,7 @@ function VistaCostellazione({ ctx }) {
     corpo = jsx('div', {
       className: 'flex min-h-0 flex-1 flex-col',
       children: jsx('iframe', {
-        srcDoc: mappa.html,
+        srcDoc,
         sandbox: SANDBOX_PAGINA,
         title: t('mappa.cornice'),
         style: { width: '100%', height: '100%', border: 0 }
@@ -621,8 +799,11 @@ function VistaCostellazione({ ctx }) {
     children: [
       mappa.html
         ? jsxs('div', {
-            className: 'flex items-center justify-end',
-            children: jsx(Button, { variant: 'outline', size: 'sm', disabled: mappa.stato === 'carico', onClick: leggi, children: t('mappa.ricarica') })
+            className: 'flex items-center justify-end gap-3',
+            children: [
+              lingua !== t('lingua') ? jsx('span', { role: 'status', children: t('mappa.linguaInSospeso') }) : null,
+              jsx(Button, { variant: 'outline', size: 'sm', disabled: mappa.stato === 'carico', onClick: leggi, children: t('mappa.ricarica') })
+            ]
           })
         : null,
       corpo
@@ -630,8 +811,49 @@ function VistaCostellazione({ ctx }) {
   })
 }
 
-function Pagina({ ctx }) {
-  const t = usePluginI18n(ID)
+// /indicizza GET restituisce solo l'ultimo lavoro noto al servizio, non una diagnosi QMD.
+const $tonoIndice = atom('muted')
+let indiceDaAggiornare = false  // /indicizza non sa se l'archivio è cambiato dopo l'ultimo lavoro
+function tonoIndice(s) {
+  if (s?.ok === false || s?.stato === 'errore') return 'bad'
+  if (s?.ok !== true) return 'muted'
+  if (s.stato === 'in_corso' || s.vettori === true) return 'warn'
+  return s.stato === 'pronta' && s.vettori === false ? 'good' : 'muted'
+}
+
+function Spia({ ctx }) {
+  const t = useTraduttore()
+  const vista = useValue($vista)
+  const indice = useValue($tonoIndice)
+  const cfg = vista.dati?.configurazione
+  const configurata = typeof cfg?.cartella === 'string' && cfg.cartella.trim() && ['file', 'ambiente'].includes(cfg.sorgente)
+  useEffect(() => {
+    if (vista.stato === 'vuota' && $vista.get() === vista) void leggiStato(ctx)
+    if (vista.stato !== 'pronta' || !configurata) return
+    let attiva = true
+    const nr = letturaIndice
+    const aggiorna = tono => {
+      if (attiva && vista === $vista.get() && nr === letturaIndice && !$scelta.get().indiceInCorso) {
+        $tonoIndice.set(indiceDaAggiornare && tono !== 'bad' ? 'warn' : tono)
+      }
+    }
+    aggiorna('muted')
+    ctx.rest('/indicizza', { timeoutMs: TIMEOUT_LETTURA_MS }).then(s => aggiorna(tonoIndice(s)), () => aggiorna('bad'))
+    return () => { attiva = false }
+  }, [ctx, vista])
+  const tono = vista.stato === 'errore' ? 'bad' : vista.stato === 'pronta' && configurata ? indice : 'muted'
+  const titolo = `${t('nav.etichetta')} · ${t('pagina.tabs.stato')}: ${t('spia.' + tono)}`
+  return jsxs('button', {
+    type: 'button', title: titolo, 'aria-label': titolo,
+    className: 'inline-flex h-full items-center gap-1 px-1.5 hover:bg-(--chrome-action-hover)',
+    onClick: () => { $tab.set(TAB_STATO); host.navigate(PERCORSO) },
+    children: [jsx(StatusDot, { tone: tono, style: tono === 'good' ? { backgroundColor: 'var(--ui-success)' } : undefined }), t('nav.etichetta')]
+  })
+}
+
+function Pagina({ ctx, cambiaLingua }) {
+  const preferenza = useValue($preferenza)
+  const t = useTraduttore()
   const tab = useValue($tab)
   const vista = useValue($vista)
   const mappa = useValue($mappa)
@@ -665,6 +887,16 @@ function Pagina({ ctx }) {
           jsxs('div', {
             className: 'flex items-center gap-1',
             children: [
+              jsxs('label', { className: 'flex items-center gap-1 text-xs', children: [
+                t('selettore'),
+                jsx('select', {
+                  'aria-label': t('selettore'), value: preferenza,
+                  className: 'rounded border bg-background p-1 text-foreground',
+                  onChange: e => cambiaLingua(e.target.value),
+                  children: Object.entries({ auto: 'Auto', it: 'Italiano', en: 'English' }).map(([value, nome]) =>
+                    jsx('option', { value, children: nome }, value))
+                })
+              ] }),
               tabBottone(TAB_COSTELLAZIONE, t('pagina.tabs.costellazione')),
               tabBottone(TAB_STATO, t('pagina.tabs.stato'))
             ]
@@ -684,6 +916,8 @@ export default {
     $vista.set(INIZIALE())
     $mappa.set(INIZIALE_MAPPA())
     $scelta.set({})
+    indiceDaAggiornare = false
+    $tonoIndice.set('muted')
     $tab.set(TAB_COSTELLAZIONE)
     lettura += 1
     letturaPagina += 1
@@ -693,33 +927,67 @@ export default {
     if (ctx.i18n && typeof ctx.i18n.register === 'function') ctx.i18n.register(TESTI)   // l'host lo toglie col plugin
 
     // Il bridge della pagina grande: l'iframe (srcdoc, stessa origine) lo legge da window.parent.
-    if (typeof window !== 'undefined') window[BRIDGE] = { authedFetch: creaBridge(ctx) }
-
-    // Le voci con testo fisso si registrano di nuovo al cambio di lingua (stessa id: sostituiscono).
-    const registra = () => {
-      const t = traduttore(ctx)
-      return ctx.registerMany([
-        {
-          id: 'apri',
-          area: PALETTE_AREA,
-          data: { id: `${ID}.apri`, label: t('palette.apri'), keywords: PAROLE_CHIAVE, run: () => host.navigate(PERCORSO) }
-        },
-        {
-          id: 'pagina',
-          area: ROUTES_AREA,
-          title: t('nav.etichetta'),
-          data: { path: PERCORSO },
-          render: () => jsx(Pagina, { ctx })
-        },
-        {
-          id: 'nav',
-          area: SIDEBAR_NAV_AREA,
-          data: { path: PERCORSO, label: t('nav.etichetta'), codicon: 'sparkle' }
+    if (typeof window !== 'undefined') {
+      const authedFetch = creaBridge(ctx)
+      const t = traduttore()
+      window[BRIDGE] = {
+        authedFetch,
+        etichettaFile: () => t('pagina.scarica'),
+        async scarica(url) {
+          try {
+            if (!url.startsWith(NAMESPACE + '/pagina/file?percorso=')) return t('pagina.errore.file')
+            const r = await authedFetch(url)
+            if (!r.ok) return (await r.json()).errore
+            const blob = await r.blob()
+            if (window[BRIDGE] !== this) return t('pagina.errore.file')
+            // Il documento del plugin può scaricare senza allargare la sandbox della pagina.
+            const link = document.createElement('a')
+            const nome = new URLSearchParams(url.slice(url.indexOf('?'))).get('percorso').split(/[\\/]/).pop()
+              .replace(/[\x00-\x1f<>:"|?*\u202a-\u202e\u2066-\u2069]/g, '_')
+            link.download = /\.(pdf|png|jpe?g|gif|webp|md|txt|docx|xlsx|pptx|epub)$/i.test(nome) ? nome : nome + '.bin'
+            link.href = URL.createObjectURL(blob)
+            try { link.click() } finally { setTimeout(() => URL.revokeObjectURL(link.href), 30000) }
+            return ''
+          } catch {
+            return t('pagina.errore.file')
+          }
         }
-      ])
+      }
     }
-    let disposa = registra()
+
+    // Aggiorna solo la palette: la pagina deve restare montata.
+    let rimuoviComando
+    const sincronizza = () => {
+      const scelta = $preferenza.get()
+      const lingua = scelta === 'auto' ? (ctx.i18n?.t?.('lingua') === 'it' ? 'it' : 'en') : scelta
+      if (rimuoviComando && lingua === $lingua.get()) return
+      $lingua.set(lingua)
+      rimuoviComando?.()
+      rimuoviComando = ctx.register({
+        id: 'apri', area: PALETTE_AREA,
+        data: { id: `${ID}.apri`, label: traduci(lingua, 'palette.apri'), keywords: PAROLE_CHIAVE, run: () => host.navigate(PERCORSO) }
+      })
+    }
+    function cambiaLingua(valore) {
+      const scelta = normalizzaLingua(valore)
+      ctx.storage?.set('lingua', scelta)
+      $preferenza.set(scelta)
+      sincronizza()
+    }
+    $preferenza.set(normalizzaLingua(ctx.storage?.get('lingua', 'auto')))
+    sincronizza()
+    const scollega = ctx.i18n?.onLocaleChange?.(sincronizza)
+    const t = traduttore()
+    const disposa = ctx.registerMany([
+      { id: 'spia', area: STATUSBAR_AREAS.right, render: () => jsx(Spia, { ctx }) },
+      { id: 'pagina', area: ROUTES_AREA, title: t('nav.etichetta'), data: { path: PERCORSO },
+        render: () => jsx(Pagina, { ctx, cambiaLingua }) },
+      { id: 'nav', area: SIDEBAR_NAV_AREA,
+        data: { path: PERCORSO, label: t('nav.etichetta'), codicon: 'sparkle' } }
+    ])
     ctx.onDispose(() => {
+      scollega?.()
+      rimuoviComando()
       disposa()
       $scelta.set({})
       lettura += 1             // una lettura in corso non si applica più
@@ -727,15 +995,11 @@ export default {
       letturaIndice += 1             // il controllo dell'indice non riparte
       if (timerIndice) clearTimeout(timerIndice)
       timerIndice = null
+      indiceDaAggiornare = false
+      $tonoIndice.set('muted')
       $vista.set(INIZIALE())
       $mappa.set(INIZIALE_MAPPA())
       if (typeof window !== 'undefined') delete window[BRIDGE]
     })
-    if (ctx.i18n && typeof ctx.i18n.onLocaleChange === 'function') {
-      ctx.i18n.onLocaleChange(() => {
-        disposa()
-        disposa = registra()
-      })
-    }
   }
 }

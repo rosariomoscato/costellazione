@@ -1,6 +1,14 @@
 # Costellazione: registro dello stato
 
-### Punto di ripresa (23 dicembre 2026, dopo i punti 1 e 2)
+### Punto di ripresa (23 dicembre 2026, integrazione Desktop)
+
+- [x] Desktop 1.0.8+39, versione precedente: la palette apre la stessa mappa della barra laterale. Clic sul risultato verificato. L'italiano non compare fra le lingue di Hermes installate.
+- [x] Sorgenti integrati in locale: selettore Auto/Italiano/English, spia globale che apre Stato, download fino a 4 MiB con verifica di integrità. Test `desktop.mjs`, `download.py`, `pagina.py`, `doctor` e `validate` superati. Non equivale a installazione.
+- [x] Prova di scala isolata `tests/incrementale.py`: 500 fonti più tre nuove, schede preesistenti identiche, seconda esecuzione senza duplicati o compilazione (24/24).
+- [ ] Dopo il caricamento del nuovo backend verificare la rotta file e il salvataggio di PDF e immagini confrontando i byte. Controllare anche il limite e il messaggio di errore.
+- [ ] Nell'app verificare cambio lingua e persistenza dopo ricarica, palette, mappa e spia, clic sulla spia da un'altra pagina e dalla mappa. Ripristinare la preferenza iniziale.
+
+### Storico del 23 dicembre 2026, dopo i punti 1 e 2
 
 Fatti stamattina: pubblicati i documenti (README con l'elenco delle funzioni completo, piano e registro aggiornati); deciso su `output/` e la ricerca.
 

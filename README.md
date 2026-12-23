@@ -36,6 +36,13 @@ con **citazioni**: ogni affermazione rimanda alla nota da cui viene.
 
 ![La chat risponde con citazioni e fonti](docs/chat-con-citazioni.png)
 
+## In Hermes Desktop
+
+- Cerca **Costellazione** nella palette dei comandi oppure usa la voce nella barra laterale.
+- Scegli **Auto**, **Italiano** o **English** nel plugin. Auto segue Hermes e usa l'inglese se la lingua non è supportata. La scelta resta sul dispositivo e non cambia Hermes né traduce le note. La nuova lingua si applica subito ai comandi e alla spia. Per applicarla anche alla mappa aperta, usa **Ricarica** dopo aver terminato la chat: la ricarica azzera la conversazione nella mappa.
+- Fai clic sulla spia nella barra inferiore per aprire **Stato**. Il colore sintetizza l'ultimo esito noto: verde per indice pronto, giallo per aggiornamento o vettori mancanti, rosso per errore, grigio se mancano configurazione o dati. Non è un monitor continuo di QMD.
+- Per salvare una fonte usa **Scarica il file**. Desktop verifica dimensione e SHA-256 prima del salvataggio. Per file oltre 4 MiB usa la dashboard web. Aggiorna insieme plugin Desktop e backend: serve la rotta `POST /pagina/file-json` del plugin.
+
 ## Requisiti
 
 - Hermes Agent 1.0.7 o successivo.

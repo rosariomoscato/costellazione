@@ -14,6 +14,7 @@
 // Dalla radice del repository:  node tests/desktop.mjs   (Node 22 o superiore)
 
 import assert from 'node:assert/strict'
+import { Script } from 'node:vm'
 import { readFile } from 'node:fs/promises'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -106,7 +107,7 @@ const smonta = () => { for (const e of effetti.values()) e.pulizia?.(); effetti.
 const jsx = (type, props, key) => ({ type, props: props ?? {}, key })
 
 const SDK = {
-  host, atom,
+  host, atom, STATUSBAR_AREAS: { left: 'statusBar.left', right: 'statusBar.right' },
   useValue: a => a.get(),
   usePluginI18n: id => (chiave, ...args) => traduci(id, chiave, args),
   Button: 'Button', ErrorState: 'ErrorState', ListRow: 'ListRow', StatusDot: 'StatusDot',   // componenti dell'host: bastano come nomi
@@ -117,7 +118,7 @@ globalThis.__COSTELLAZIONE_FINTO__ = { SDK, react: { useEffect, jsx } }
 const modulo = corpo => `data:text/javascript;charset=utf-8,${encodeURIComponent(corpo)}`
 const F = 'globalThis.__COSTELLAZIONE_FINTO__'
 const sdkUrl = modulo(`const f = ${F}.SDK; export const { ${Object.keys(SDK).join(', ')} } = f;`)
-const reactUrl = modulo(`const f = ${F}.react; export const { useEffect } = f;`)
+const reactUrl = modulo(`const f = ${F}.react; export const useMemo = fn => fn(); export const { useEffect } = f;`)
 const jsxUrl = modulo(`const f = ${F}.react; export const jsx = f.jsx; export const jsxs = f.jsx;`)
 
 const plugin = (await import(modulo(sorgente
@@ -173,7 +174,8 @@ const decodi = pezzo => new TextDecoder().decode(pezzo)
 let albero, visto
 
 // ---------- 4. Registrazione: comando nella palette, pagina, voce nella barra, bridge ----------
-const ctx = contesto()
+const memoria = new Map()
+const ctx = contesto({ storage: memoria })
 plugin.register(ctx)
 assert.equal(plugin.id, ID, "l'id è il nome del pacchetto: la cartella desktop-plugins/<id> deve chiamarsi così")
 assert.ok(dispose.length >= 1, 'register registra una pulizia con ctx.onDispose')
@@ -293,6 +295,48 @@ albero = vai(albero, 'Costellazione')
 assert.equal(iframe(albero)?.props.srcDoc, HTML, 'cambiare tab non ricostruisce la costellazione')
 assert.equal(chiamate.length, primaDelRitorno, 'nessuna lettura della pagina al ritorno sulla tab')
 
+// La spia è una contribuzione globale, non il pallino nel titolo della pagina.
+const spia = () => renderizza(area('statusBar.right')[0].render())
+const clicSpia = () => trova(spia(), n => n.tipo === 'button').props.onClick()
+assert.equal(area('statusBar.right').length, 1, 'spia globale nella barra di stato')
+risponde = async () => ({ ok: true })
+clicSpia()
+assert.equal(navigazioni.at(-1), manifest.tab.path)
+assert.equal(tab(rendi(), 'Stato').props['aria-pressed'], true, 'anche a pagina aperta passa a Stato')
+await tick()
+albero = vai(rendi(), 'Costellazione'); await tick()
+
+// Montaggio a pagina chiusa: solo le due letture economiche, mai diagnosi o mappa.
+smonta(); plugin.register(ctx)
+let statoBarra = STATO, indiceBarra = { ok: true, stato: 'pronta', vettori: false }
+risponde = async percorso => percorso === '/indicizza' ? indiceBarra : statoBarra
+const tono = () => trova(spia(), n => n.tipo === 'StatusDot').props.tone
+const inizioBarra = chiamate.length
+assert.equal(tono(), 'muted')
+await tick(); spia(); await tick()
+assert.equal(tono(), 'good', 'indice pronto')
+assert.deepEqual(chiamate.slice(inizioBarra).map(c => c.percorso), ['/stato', '/indicizza'])
+assert.match(spia().props['aria-label'], /Stato.*pronta/i)
+clicSpia(); rendi(); await tick(); spia(); await tick()
+assert.equal(tab(rendi(), 'Stato').props['aria-pressed'], true)
+assert.equal(iframe(rendi()), null)
+for (const [indice, atteso] of [
+  [{ stato: 'pronta', vettori: true }, 'warn'], [{ stato: 'in_corso' }, 'warn'],
+  [{ stato: 'errore' }, 'bad'], [{ stato: 'ferma' }, 'muted'], [{}, 'muted']
+]) {
+  indiceBarra = { ok: true, ...indice }
+  premi(rendi(), 'Aggiorna'); await tick(); spia(); await tick()
+  assert.equal(tono(), atteso, JSON.stringify(indice))
+}
+indiceBarra = { ok: true, stato: 'pronta', vettori: false }
+statoBarra = { ok: true, configurazione: { cartella: 'predefinita', sorgente: 'predefiniti' } }
+premi(rendi(), 'Aggiorna'); await tick(); spia(); await tick()
+assert.equal(tono(), 'muted', 'nessun archivio configurato')
+statoBarra = { ok: false }
+premi(rendi(), 'Aggiorna'); await tick()
+assert.equal(tono(), 'bad')
+smonta()
+
 // Trasporto assente (host senza ctx.rest): limite dichiarato in entrambe le viste, nessuna chiamata
 const prima = chiamate.length
 plugin.register(contesto({ rest: undefined }))
@@ -316,6 +360,7 @@ for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: open the page', 'la palette si registra di nuovo al cambio di lingua')
 assert.equal(area('palette').length, 1, 'la voce si sostituisce, non si raddoppia')
 assert.equal(nav().data.label, 'Costellazione')
+assert.ok(testo(errore(rendi())).includes('does not expose ctx.rest'), 'anche un errore già visibile cambia lingua')
 plugin.register(ctx)                                 // torna l'host col trasporto; una nuova registrazione riparte dalla tab predefinita
 risponde = async percorso => (percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO)
 smonta(); rendi(); await tick(); albero = rendi()
@@ -328,6 +373,9 @@ await tick()
 albero = rendi()
 visto = testo(albero)
 assert.ok(tab(albero,'Open an existing Second Brain') && tab(albero,'Create a new Second Brain'))
+assert.equal(area('statusBar.right').length, 1)
+assert.match(spia().props.title, /Status/)
+await tick()
 assert.ok(!visto.includes('Reading the status'), 'arrivato lo stato in inglese')
 for (const atteso of ['Notes folder', 'from file', 'C:/Users/esempio/second-brain', 'Updated at', 'Refresh']) {
   assert.ok(visto.includes(atteso), `inglese: ${atteso}`)
@@ -335,6 +383,75 @@ for (const atteso of ['Notes folder', 'from file', 'C:/Users/esempio/second-brai
 lingua = 'it'
 for (const fn of ascoltoLingua) fn()
 assert.equal(palette().data.label, 'Costellazione: apri la pagina')
+
+// La preferenza riguarda solo Costellazione, anche tra due registrazioni.
+const selettoreLingua = () => trova(rendi(), n => n.tipo === 'select' && n.props['aria-label']?.includes('Costellazione'))
+const cambiaLingua = value => selettoreLingua().props.onChange({ target: { value } })
+assert.equal(selettoreLingua()?.props.value, 'auto')
+assert.match(testo(selettoreLingua()), /Auto.*Italiano.*English/)
+const primaLingua = chiamate.length
+cambiaLingua('en')
+assert.equal(lingua, 'it')
+assert.equal(memoria.get('lingua'), 'en')
+assert.equal(palette().data.label, 'Costellazione: open the page')
+assert.ok(tab(rendi(), 'Status') && testo(rendi()).includes('Notes folder'))
+assert.equal(chiamate.length, primaLingua)
+// Il contratto di pagina.html: JSON compatto su una riga, separato dal modello.
+const modello = await file('../dashboard/pagina/costellazione-modello.html')
+const adattatore = (await file('../lib/costellazione_core/pagina.py')).split('ADATTATORE = """')[1].split('"""')[0].replaceAll('\\\\', '\\')
+const datiMappa = JSON.stringify({ titolo: 'Chiedi', testo: 'Etichette: sì\nMostra qui; Fonti in raw · ricerca locale\u2028Rimescola' })
+const originale = modello.replace('@@DATI@@', datiMappa).replace('<head>', '<head>' + adattatore)
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: originale } : STATO
+plugin.register(ctx); smonta(); rendi(); await tick()
+const inglese = iframe(rendi()).props.srcDoc
+for (const s of ['<html lang="en">', '>Ask</button>', '>Shuffle</button>', 'Answer: ', 'semantic search', 'preparing the answer', 'Related articles', 'Sources in raw', 'Labels: ', 'Effects: ', "'document'", `const DATI = ${datiMappa};`]) {
+  assert.ok(inglese.includes(s), `mappa inglese: ${s}`)
+}
+for (const [, script] of inglese.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Script(script))
+const primaMappa = chiamate.length
+assert.equal(selettoreLingua().props.value, 'en')
+const fileNonDisponibile = await window.__COSTELLAZIONE_TRASPORTO__.authedFetch(`${NS}/pagina/file?percorso=x`)
+assert.match((await fileNonDisponibile.json()).errore, /File unavailable/)
+assert.equal(chiamate.length, primaMappa + 1, 'richiesta del file al backend')
+const dopoFile = chiamate.length
+assert.ok(tab(rendi(), 'Reload'))
+lingua = 'fr'
+for (const fn of ascoltoLingua) fn()
+cambiaLingua('it')
+assert.ok(iframe(rendi()).props.srcDoc === inglese, 'cambiare lingua non deve sostituire la mappa e la chat')
+assert.match(testo(rendi()), /Ricarica.*lingua.*perderai la chat/i)
+assert.equal(chiamate.length, dopoFile)
+assert.match(spia().props.title, /Stato/)
+assert.equal(window.__COSTELLAZIONE_TRASPORTO__.etichettaFile(), 'Scarica il file')
+premi(rendi(), 'Ricarica'); await tick()
+assert.ok(iframe(rendi()).props.srcDoc === originale, 'Ricarica applica l’italiano')
+assert.doesNotMatch(testo(rendi()), /perderai la chat/i)
+lingua = 'en'
+for (const fn of ascoltoLingua) fn()
+assert.ok(tab(rendi(), 'Stato'), 'la scelta esplicita ignora Hermes')
+lingua = 'fr'
+for (const fn of ascoltoLingua) fn()
+assert.ok(tab(rendi(), 'Stato'))
+assert.equal(palette().data.label, 'Costellazione: apri la pagina')
+cambiaLingua('auto')
+assert.equal(memoria.get('lingua'), 'auto')
+assert.ok(tab(rendi(), 'Status'), 'Auto: lingua non supportata → inglese')
+assert.ok(iframe(rendi()).props.srcDoc === originale, 'Auto conserva la pagina italiana')
+assert.match(testo(rendi()), /Reload.*language.*lose your chat/i)
+premi(rendi(), 'Reload'); await tick()
+assert.ok(iframe(rendi()).props.srcDoc === inglese, 'Reload applica la lingua di Auto')
+assert.doesNotMatch(testo(rendi()), /lose your chat/i)
+lingua = 'it'
+for (const fn of ascoltoLingua) fn()
+assert.ok(iframe(rendi()).props.srcDoc === inglese, 'Auto conserva la pagina al cambio lingua di Hermes')
+assert.match(testo(rendi()), /perderai la chat/i)
+premi(rendi(), 'Ricarica'); await tick()
+assert.ok(iframe(rendi()).props.srcDoc === originale, 'Auto applica la nuova lingua di Hermes')
+assert.ok(tab(rendi(), 'Stato'))
+assert.equal(area('palette').length, 1)
+
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO
+vai(rendi(), 'Stato'); await tick()
 
 // ---------- 10. Il bridge della pagina grande: le chiamate dell'ADATTATORE diventano ctx.rest ----------
 const bridge = window.__COSTELLAZIONE_TRASPORTO__
@@ -390,17 +507,87 @@ assert.deepEqual(await r.json(), { ok: false, errore: 'HTTP 500: Internal Server
 assert.equal(await r.text(), '{"ok":false,"errore":"HTTP 500: Internal Server Error"}')
 assert.ok((await r.blob()).size > 0, 'blob() risolve, non rifiuta')
 
-// i file delle note: in Desktop non c'è il download, e nessuna chiamata parte
+// I byte non passano mai per UTF-8. Il percorso si decodifica una volta sola.
+const fileURL = nome => `${NS}/pagina/file?percorso=${encodeURIComponent(nome)}`
+async function pacchetto(bytes) {
+  const sha = await crypto.subtle.digest('SHA-256', bytes)
+  return { ok: true, dimensione: bytes.length, base64: bytes.toString('base64'), sha256: Buffer.from(sha).toString('hex') }
+}
+for (const [nome, tipo, bytes] of [
+  ['raw/è + # %20.pdf', 'application/pdf', Buffer.from('%PDF-1.7\n\x00\xff', 'latin1')],
+  ['raw/foto.PNG', 'image/png', Buffer.from([137,80,78,71,13,10,26,10,0,255])]
+]) {
+  risponde = async () => pacchetto(bytes)
+  r = await bridge.authedFetch(fileURL(nome))
+  assert.equal(r.status, 200)
+  assert.deepEqual(chiamate.at(-1), { percorso: '/pagina/file-json', opzioni: { method: 'POST', body: { percorso: nome }, timeoutMs: 60000 } })
+  const blob = await r.blob()
+  assert.equal(blob.type, tipo)
+  assert.deepEqual(Buffer.from(await blob.arrayBuffer()), bytes)
+}
+const buono = await pacchetto(Buffer.from([0,255]))
+for (const errato of [{ ...buono, base64: 'AAA=' }, { ...buono, dimensione: 3 }, { ...buono, base64: '?' },
+    { ...buono, ok: false }, null, { ...buono, dimensione: 4194305 }]) {
+  risponde = async () => errato
+  r = await bridge.authedFetch(fileURL('raw/a.pdf'))
+  assert.equal(r.ok, false, 'mai consegnare un file corrotto')
+  assert.match((await r.json()).errore, /File non disponibile/)
+}
+lingua = 'en'
+for (const fn of ascoltoLingua) fn()
+risponde = async () => { throw new Error('HTTP 404: private') }
+r = await bridge.authedFetch(fileURL('raw/a.pdf'))
+assert.match((await r.json()).errore, /^File unavailable/)
+risponde = async () => ({ ok: false, errore: 'dimensione' })
+r = await bridge.authedFetch(fileURL('raw/a.pdf'))
+assert.equal(r.status, 413)
+assert.match((await r.json()).errore, /4 MiB.*web dashboard/)
+lingua = 'it'
+for (const fn of ascoltoLingua) fn()
 const primaFile = chiamate.length
-r = await bridge.authedFetch(`${NS}/pagina/file?percorso=raw%2Flibro.md`)
-assert.equal(r.ok, false); assert.equal(r.status, 501)
-assert.equal((await r.json()).ok, false); assert.ok(typeof (await r.json()).errore === 'string')
-assert.equal(chiamate.length, primaFile, 'per i file nessuna chiamata')
+for (const nome of ['../fuori', 'raw/..\\fuori', '/foo', 'C:/foo', '', 'raw/a:stream']) {
+  assert.equal((await bridge.authedFetch(fileURL(nome))).ok, false)
+}
+assert.equal((await bridge.authedFetch(fileURL('a') + '&percorso=b')).ok, false)
+assert.equal((await bridge.authedFetch(fileURL('a'), { method: 'POST' })).ok, false)
+assert.equal(chiamate.length, primaFile)
 
+// Il clic usa il documento del plugin, non apre contenuto attivo nell'iframe.
+let salvato, revocato
+const urlOriginale = URL.revokeObjectURL
+const timerOriginale = globalThis.setTimeout
+globalThis.document = { createElement(tag) {
+  assert.equal(tag, 'a')
+  return { click() { salvato = { nome: this.download, blob: fetch(this.href).then(r => r.blob()) } } }
+} }
+URL.revokeObjectURL = url => { revocato = url; urlOriginale(url) }
+globalThis.setTimeout = fn => fn()
+try {
+  risponde = async () => buono
+  assert.equal(bridge.etichettaFile(), 'Scarica il file')
+  assert.equal(await bridge.scarica(fileURL('raw/è + # %20.pdf')), '')
+  assert.equal(salvato.nome, 'è + # %20.pdf')
+  assert.deepEqual(Buffer.from(await (await salvato.blob).arrayBuffer()), Buffer.from([0,255]))
+  assert.match(revocato, /^blob:/)
+  await bridge.scarica(fileURL('raw/nota.html'))
+  assert.equal(salvato.nome, 'nota.html.bin')
+  cambiaLingua('en')
+  assert.equal(bridge.etichettaFile(), 'Download file')
+  salvato = null
+  risponde = async () => ({ ok: false })
+  assert.match(await bridge.scarica(fileURL('raw/missing.pdf')), /File unavailable/)
+  assert.equal(salvato, null)
+} finally {
+  cambiaLingua('auto')
+  delete globalThis.document
+  URL.revokeObjectURL = urlOriginale
+  globalThis.setTimeout = timerOriginale
+}
+const primaEsterna = chiamate.length
 // fuori dal namespace del plugin: rifiutato, senza chiamata
 r = await bridge.authedFetch('/api/sessions', {})
 assert.equal(r.ok, false); assert.equal(r.status, 404)
-assert.equal(chiamate.length, primaFile)
+assert.equal(chiamate.length, primaEsterna)
 
 // Il selettore non scrive finché non viene confermata la cartella.
 let scelta = { ok: true, folder: null }
@@ -506,6 +693,11 @@ const aggiornaArchivio = async () => {
 risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
   : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
 await aggiornaArchivio()
+let esitoVecchio
+const rispondeIndice = risponde
+risponde = percorso => percorso === '/indicizza' ? new Promise(resolve => { esitoVecchio = resolve }) : rispondeIndice(percorso)
+assert.equal(tono(), 'warn', 'archivio modificato: indice da aggiornare prima della conferma')
+risponde = rispondeIndice
 visto = testo(rendi())
 assert.ok(visto.includes('Archivio aggiornato') && visto.includes('indice di ricerca') && visto.includes('senza calcolare i vettori'),
   'archivio attivato: il rapporto propone l’aggiornamento dell’indice e dice che i vettori no')
@@ -523,6 +715,9 @@ await attesa(1600)
 visto = testo(rendi())
 assert.ok(visto.includes('Indice di ricerca aggiornato in 3 s') && !visto.includes('calcolali') && visto.includes('nuove: 1') && !tab(rendi(), 'Aggiorna l’indice di ricerca'),
   'indice aggiornato: esito con i secondi, rapporto conservato, nessun bottone')
+assert.equal(tono(), 'good', 'fine lavoro: indice aggiornato senza vettori mancanti')
+esitoVecchio({ ok: true, stato: 'errore' }); await tick()
+assert.equal(tono(), 'good', 'un vecchio GET non prevale sul risultato del lavoro')
 const dopoEsito = chiamate.length
 await attesa(2200)
 assert.equal(chiamate.length, dopoEsito, 'indice aggiornato: il controllo dello stato si ferma')
@@ -537,6 +732,7 @@ premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
 indiceFinto = { ok: true, stato: 'errore', errore: 'qmd è terminato con codice 2' }
 await attesa(1600)
 visto = testo(rendi())
+assert.equal(tono(), 'bad', 'errore durante il lavoro')
 assert.ok(visto.includes('Indice di ricerca non aggiornato') && visto.includes('codice 2') && !tab(rendi(), 'Aggiorna l’indice di ricerca') && tab(rendi(), 'Non ora'),
   'errore dell’indice: detto in chiaro, nessun bottone, Not ora per chiudere')
 premi(rendi(), 'Non ora'); await tick()
@@ -607,17 +803,34 @@ assert.ok(testo(rendi()).includes('Archivio conservato') && !tab(rendi(), 'Aggiu
   'attivazione definitiva rifiutata: detto in chiaro, il bottone non resta')
 premi(rendi(), 'Non ora'); await tick()
 
-// Il servizio è stato ricaricato mentre lavorava: non si aspetta un quarto d'ora
-risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
-  : percorso === '/brain/indice' ? { ok: true, stato: 'in_corso' } : percorso === '/indicizza' ? indiceFinto : STATO
-indiceFinto = { ok: true, stato: 'ferma' }
-await aggiornaArchivio()
-premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
-await attesa(1600)
-visto = testo(rendi())
-assert.ok(visto.includes('servizio è stato ricaricato') && !tab(rendi(), 'Aggiorna l’indice di ricerca') && !visto.includes('Aggiorno l’indice'),
-  'servizio ricaricato durante il lavoro: detto subito, nessuna attesa')
-premi(rendi(), 'Non ora'); await tick()
+// Simula i secondi di polling: servizio ricaricato al primo controllo o timeout.
+risponde = rispondeIndice
+const toniFallimento = {}
+for (const [stato, messaggio] of [['ferma', 'servizio è stato ricaricato'], ['in_corso', 'sta impiegando troppo']]) {
+  indiceFinto = { ok: true, stato }
+  await aggiornaArchivio()
+  tono() // monta la spia prima di avviare il lavoro
+  const coda = []
+  try {
+    globalThis.setTimeout = fn => coda.push(fn)
+    premi(rendi(), 'Aggiorna l’indice di ricerca'); await tick()
+    assert.equal(tono(), 'warn')
+    let controlli = 0
+    while (coda.length && controlli < 1000) {
+      await coda.shift()()
+      controlli++
+    }
+    assert.equal(coda.length, 0, 'il polling termina')
+    assert.ok(stato === 'ferma' ? controlli === 1 : controlli >= 900)
+  } finally {
+    globalThis.setTimeout = timerOriginale
+  }
+  visto = testo(rendi())
+  assert.ok(visto.includes(messaggio) && !tab(rendi(), 'Aggiorna l’indice di ricerca') && !visto.includes('Aggiorno l’indice'), messaggio)
+  toniFallimento[stato === 'ferma' ? 'ferma' : 'timeout'] = tono()
+  premi(rendi(), 'Non ora'); await tick()
+}
+assert.deepEqual(toniFallimento, { ferma: 'bad', timeout: 'bad' })
 
 // Una nuova registrazione dell host (ricarica) ferma il controllo periodico
 risponde = async percorso => percorso === '/brain/anteprima' ? aggiornamento : percorso === '/brain/aggiorna' ? attivato
@@ -674,7 +887,12 @@ await attesa(1100)                                  // la lettura dello stato de
 const letture = chiamate.length
 assert.deepEqual(chiamate.slice(-3).map(c => c.percorso), ['/stato', '/pagina/integra', '/indicizza'])
 for (const fn of dispose) fn()                     // l'host scarica il plugin (disable, reload)
+assert.equal(ascoltoLingua.size, 0, 'dispose scollega anche la lingua')
+assert.equal(area('palette').length, 0)
 assert.equal(area('routes').length, 0, 'le contribuzioni sono tolte')
+assert.equal(area('statusBar.right').length, 0, 'rimossa anche la spia')
+for (const fn of ascoltoLingua) fn()
+assert.equal(area('statusBar.right').length, 0, 'un cambio di lingua non ricrea la spia dopo il dispose')
 assert.equal(window.__COSTELLAZIONE_TRASPORTO__, undefined, 'il bridge è rimosso da window')
 coda.forEach(({ percorso, r: risolvi }) => risolvi(percorso === '/pagina/integra' ? { ok: true, html: HTML } : STATO))
 await tick()                                       // le due letture in corso arrivano dopo il dispose
@@ -688,4 +906,4 @@ albero = renderizza(renderPagina())
 assert.ok(testo(albero).includes('Leggo lo stato') && !testo(albero).includes('C:/Users/esempio/second-brain') && !testo(albero).includes('costellazione.toml'),
   'lo stato è azzerato e la sua risposta tardiva non si applica')
 
-console.log('OK desktop: palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, inglese, pulizia, indice di ricerca dopo un aggiornamento')
+console.log('OK desktop: spia globale, download, palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, Auto/IT/EN persistente, modello della mappa e dati invariati, pulizia, indice di ricerca dopo un aggiornamento')

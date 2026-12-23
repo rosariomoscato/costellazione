@@ -187,5 +187,35 @@ with TemporaryDirectory() as tmp:
         msg = errore(c.confronta, fonti2, base2)
         controllo(nome, atteso in msg, msg)
 
+    # Accettazione: 500 fonti già importate, tre aggiunte, poi nessuna variazione.
+    src, dst = casa / "scala-fonti", casa / "scala-archivi"
+    src.mkdir(), dst.mkdir()
+    for i in range(100):
+        fonte(f"scala/{i}.txt", f"Archivio: documento {i}.")
+    base, docs, _, _ = c.scansione(str(src), str(dst))
+    c.crea(base, docs, fonti_dir=str(src))
+    wiki = base / "wiki" / "documenti"
+    for inizio in range(100, 500, 100):
+        for i in range(inizio, inizio + 100):
+            fonte(f"scala/{i}.txt", f"Archivio: documento {i}.")
+        c.aggiorna(base, c.confronta(str(src), base))
+    schede = albero(wiki)
+    for i in range(3):
+        fonte(f"nuove/{i}.txt", f"Nuova fonte {i}.")
+    piano = c.confronta(str(src), base)
+    rapporto = c.aggiorna(base, piano)
+    dopo = albero(wiki)
+    controllo("scala: solo tre schede aggiunte, le 500 esistenti identiche",
+              piano["invariate"] == len(schede) == 500 and len(piano["nuove"]) == rapporto["nuove"] == 3
+              and len(dopo) == 503 and schede.items() <= dopo.items(),
+              (piano["invariate"], len(schede), rapporto["nuove"], len(dopo)))
+    snapshot = albero(base)
+    with patch.object(c, "compila") as compilatore:
+        piano = c.confronta(str(src), base)
+        rapporto = c.aggiorna(base, piano)
+    controllo("scala: 503 invariate, nessun duplicato, nessuna compilazione",
+              piano["invariate"] == 503 and rapporto["nuove"] == 0
+              and not compilatore.called and albero(base) == snapshot)
+
 print(f"\nincrementale: {sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

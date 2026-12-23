@@ -11,6 +11,8 @@ questo file viene caricato per percorso e non puo' importare relativamente da lÃ
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import importlib.util
 from functools import lru_cache
@@ -839,16 +841,49 @@ def pagina_riscalda():
     return {"ok": True}
 
 
+def _file_note(percorso: str):
+    radice = Path(_api_nucleo().radice).resolve()
+    try:
+        p = (radice / percorso.replace("\\", "/")).resolve()
+        if radice in p.parents and p.is_file():
+            return p
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+# ctx.rest trasporta soltanto JSON e bufferizza l'intera risposta.
+MAX_FILE_DESKTOP = 4 * 1024 * 1024
+
+
+class FileDesktop(BaseModel):
+    percorso: str
+
+
+@router.post("/pagina/file-json")
+def pagina_file_json(richiesta: FileDesktop):
+    relativo = richiesta.percorso.replace("\\", "/")
+    if relativo.startswith("/") or ":" in relativo or ".." in relativo.split("/"):
+        return {"ok": False, "errore": "file"}
+    p = _file_note(relativo)
+    if p is None:
+        return {"ok": False, "errore": "file"}
+    try:
+        with p.open("rb") as f:
+            dati = f.read(MAX_FILE_DESKTOP + 1)
+    except OSError:
+        return {"ok": False, "errore": "file"}
+    if len(dati) > MAX_FILE_DESKTOP:
+        return {"ok": False, "errore": "dimensione"}
+    return {"ok": True, "dimensione": len(dati), "sha256": hashlib.sha256(dati).hexdigest(),
+            "base64": base64.b64encode(dati).decode("ascii")}
+
+
 @router.get("/pagina/file")
 def pagina_file(percorso: str = ""):
     """Un file della cartella delle note (fonti, immagini): la dashboard chiede la sessione, un ``<img>`` no."""
-    radice = Path(_api_nucleo().radice).resolve()
-    try:
-        p = (radice / unquote(percorso).replace("\\", "/")).resolve()
-        dentro = radice in p.parents
-    except (OSError, ValueError):
-        p, dentro = None, False
-    if not dentro or not p.is_file():
+    p = _file_note(unquote(percorso))
+    if p is None:
         return {"ok": False, "errore": "file non trovato nella cartella delle note"}
     return FileResponse(str(p))
 
