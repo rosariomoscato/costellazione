@@ -122,7 +122,7 @@ with TemporaryDirectory() as tmp, patch.object(avvio, "trova_qmd", return_value=
                "http://x<junk>", "http://:8180", "http://x\n", "file:///C:/x", "https://", "ftp://x/y", "http://u:p@x/"]
     controllo("pagina_url: rifiuta schemi diversi, caratteri da attributo HTML, ospite vuoto, credenziali",
               all(not p._url_pagina_valida(u) for u in cattivi), [u for u in cattivi if p._url_pagina_valida(u)])
-    buoni = ["https://e4.tailedf65a.ts.net/secondbrain/output/costellazione.html", "HTTP://localhost:8180/x.html",
+    buoni = ["https://pc.tailnet.ts.net/note/output/costellazione.html", "HTTP://localhost:8180/x.html",
              "http://127.0.0.1:8765/output/costellazione.html"]
     controllo("pagina_url: accetta http/https con macchina, porta e percorso",
               all(p._url_pagina_valida(u) for u in buoni), [u for u in buoni if not p._url_pagina_valida(u)])
