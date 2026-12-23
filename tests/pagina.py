@@ -150,6 +150,7 @@ with tempfile.TemporaryDirectory() as cartella:
               and pagina.index("event: passaggi') === 0") < pagina.index("clearInterval(attesa); gestisciEvento(b);"))
     controllo("ricerca: un clic su un risultato apre subito la nota (articoli e fonti), sia semantica sia filtro locale",
               modello.count("chiudiRisultati(); mostra(n); })") == 2
+              and "(n.tipo === 'articolo' || (attivi.raw && n.tipo === 'fonte'))" in pagina
               and "chiudiRisultati(); seleziona(n); centra(n); })" not in modello
               and "if (n.tipo === 'fonte') mostra(n); else { seleziona(n); centra(n); }" not in modello
               and pagina.count("chiudiRisultati(); mostra(n); })") == 2)

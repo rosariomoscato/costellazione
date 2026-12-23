@@ -887,16 +887,13 @@ function Pagina({ ctx, cambiaLingua }) {
           jsxs('div', {
             className: 'flex items-center gap-1',
             children: [
-              jsxs('label', { className: 'flex items-center gap-1 text-xs', children: [
-                t('selettore'),
-                jsx('select', {
-                  'aria-label': t('selettore'), value: preferenza,
-                  className: 'rounded border bg-background p-1 text-foreground',
-                  onChange: e => cambiaLingua(e.target.value),
-                  children: Object.entries({ auto: 'Auto', it: 'Italiano', en: 'English' }).map(([value, nome]) =>
-                    jsx('option', { value, children: nome }, value))
-                })
-              ] }),
+              jsx('div', {
+                role: 'group', 'aria-label': t('selettore'), className: 'flex items-center gap-1 mr-2',
+                children: Object.entries({ auto: 'Auto', it: 'Italiano', en: 'English' }).map(([value, nome]) =>
+                  jsx(Button, { 'aria-pressed': preferenza === value, size: 'sm',
+                    variant: preferenza === value ? 'secondary' : 'ghost',
+                    onClick: () => cambiaLingua(value), children: nome }, value))
+              }),
               tabBottone(TAB_COSTELLAZIONE, t('pagina.tabs.costellazione')),
               tabBottone(TAB_STATO, t('pagina.tabs.stato'))
             ]
