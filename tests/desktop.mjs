@@ -28,6 +28,7 @@ assert.deepEqual(specificatori, ['@hermes/plugin-sdk', 'react', 'react/jsx-runti
 assert.ok(!/\bimport\s*\(/.test(sorgente), 'niente import dinamici: il caricatore li rifiuta')
 assert.ok(!/\bfetch\s*\(/.test(sorgente) && !/XMLHttpRequest|WebSocket/.test(sorgente),
   'niente rete diretta: tutto passa da ctx.rest, che autentica l\'SDK')
+assert.ok(!/hermesDesktop/.test(sorgente), 'mai il bridge nativo dell\'app Desktop (regola 8 del catalogo): si usa l\'SDK')
 
 // L'id del plugin è il namespace di ctx.rest (/api/plugins/<id>): deve coincidere col
 // nome nel manifest della dashboard e nel plugin.yaml.
@@ -123,6 +124,9 @@ globalThis.__COSTELLAZIONE_FINTO__ = { SDK, react: { useEffect, jsx } }
 const modulo = corpo => `data:text/javascript;charset=utf-8,${encodeURIComponent(corpo)}`
 const F = 'globalThis.__COSTELLAZIONE_FINTO__'
 const sdkUrl = modulo(`const f = ${F}.SDK; export const { ${Object.keys(SDK).join(', ')} } = f;`)
+// Un secondo modulo SDK con lo stesso contenuto ma testo diverso (chiavi in ordine inverso): l'URL del modulo
+// deve distinguersi da sdkUrl, altrimenti l'import ESM restituisce il modulo già in cache e non la seconda istanza.
+const sdkLinkVuoto = modulo(`const f = ${F}.SDK; export const { ${Object.keys(SDK).reverse().join(', ')} } = f;`)
 const reactUrl = modulo(`const f = ${F}.react; export const useMemo = fn => fn(); export const { useEffect } = f;`)
 const jsxUrl = modulo(`const f = ${F}.react; export const jsx = f.jsx; export const jsxs = f.jsx;`)
 
@@ -925,27 +929,56 @@ try {
   risponde = integraConUrl
   smonta(); rendi(); await tick(); albero = rendi()
   assert.ok(linkBrowser(), 'con pagina_url c’è il bottone «Apri nel browser»')
-  // «Apri nel browser»: chiede all'host di aprirlo (ctx.openExternal), non è un <a target=_blank> in Electron
+  // «Apri nel browser»: prima l'SDK (openExternalLink), poi ctx.openExternal, poi window.open.
+  apertiLink.length = 0; aperti.length = 0
+  premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
+  assert.deepEqual(apertiLink, [URL_PAGINA], 'con l’SDK si usa openExternalLink con l’indirizzo configurato')
+  assert.deepEqual(aperti, [], 'l’SDK basta: ctx.openExternal non serve')
+  // Hermes Desktop 1.0.8 non espone ctx.openExternal: non cambia nulla
+  smonta(); plugin.register(contesto({ openExternal: undefined, storage: memoria }))
+  risponde = integraConUrl; smonta(); rendi(); await tick(); albero = rendi()
+  apertiLink.length = 0
+  premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
+  assert.deepEqual(apertiLink, [URL_PAGINA], 'senza ctx.openExternal apre comunque con l’SDK')
+  assert.ok(!testiStato(albero).includes('Non sono riuscito ad aprire il browser'), 'aperto: nessun errore')
+  // Un SDK che esporta openExternalLink vuota (per esempio una versione che la ritira): niente SyntaxError
+  // all'import, e il plugin chiede all'host con ctx.openExternal (non un <a target="_blank"> in Electron)
+  let pluginSenzaLink
+  const collegamento = SDK.openExternalLink
+  SDK.openExternalLink = undefined
+  try {
+    pluginSenzaLink = (await import(modulo(sorgente
+      .replace(`'@hermes/plugin-sdk'`, JSON.stringify(sdkLinkVuoto))
+      .replace(`'react/jsx-runtime'`, JSON.stringify(jsxUrl))
+      .replace(`from 'react'`, `from ${JSON.stringify(reactUrl)}`)))).default
+  } finally {
+    SDK.openExternalLink = collegamento
+  }
+  assert.notStrictEqual(pluginSenzaLink, plugin, 'senza openExternalLink il plugin si carica lo stesso, come istanza nuova')
+  pluginSenzaLink.register(contesto({ storage: memoria }))
+  risponde = integraConUrl; smonta(); rendi(); await tick(); albero = rendi()
+  const finestre = []
+  globalThis.window.open = (...args) => { finestre.push(args) }
   aperti.length = 0
   premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
-  assert.deepEqual(aperti, [URL_PAGINA], 'Apri nel browser passa l’indirizzo configurato a ctx.openExternal')
+  assert.deepEqual([aperti, finestre], [[URL_PAGINA], []], 'senza openExternalLink: l’indirizzo va a ctx.openExternal, non a window.open')
   esitoApertura = false
   premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
   assert.ok(testiStato(albero).includes('Non sono riuscito ad aprire il browser: usa Copia indirizzo'),
     'se l’host non apre il browser, lo dice e rimanda a Copia indirizzo')
   esitoApertura = true
-  // In Hermes Desktop c'è il preload: si usa openExternalLink dell'SDK, non ctx.openExternal
-  globalThis.window = { hermesDesktop: { openExternal: async () => {} } }
+  // Né SDK né ctx.openExternal (per esempio la Webapp): il browser lo apre window.open
   try {
-    apertiLink.length = 0; aperti.length = 0
-    albero = rendi()
-    premi(albero, 'Apri nel browser'); await tick()
-    assert.deepEqual(apertiLink, [URL_PAGINA], 'Desktop: openExternalLink con l’indirizzo configurato')
-    assert.deepEqual(aperti, [], 'Desktop: ctx.openExternal non chiamato quando c’è il preload')
+    smonta(); pluginSenzaLink.register(contesto({ openExternal: undefined, storage: memoria }))
+    risponde = integraConUrl; smonta(); rendi(); await tick(); albero = rendi()
+    premi(albero, 'Apri nel browser'); await tick(); albero = rendi()
+    assert.deepEqual(finestre, [[URL_PAGINA, '_blank', 'noopener']], 'senza SDK e senza ctx.openExternal: window.open')
+    assert.ok(!testiStato(albero).includes('Non sono riuscito ad aprire il browser'), 'aperto con window.open: nessun errore')
   } finally {
-    delete globalThis.window
+    delete globalThis.window.open
   }
-  albero = rendi()
+  smonta(); plugin.register(ctx)
+  risponde = integraConUrl; smonta(); rendi(); await tick(); albero = rendi()
   assert.ok(tab(albero, 'Copia indirizzo'), 'accanto: Copia indirizzo')
   assert.ok(tab(albero, 'Esporta pagina'), 'e Esporta pagina')
 
@@ -1032,9 +1065,9 @@ try {
   plugin.register(ctx)
   smonta(); rendi(); await tick(); albero = rendi()
   assert.ok(tab(albero, 'Apri nel browser'), 'schema in maiuscolo: il bottone compare')
-  aperti.length = 0
+  apertiLink.length = 0
   premi(albero, 'Apri nel browser'); await tick()
-  assert.deepEqual(aperti, ['HTTPS://Host.example/out.html'], 'schema in maiuscolo: passa l’indirizzo a openExternal')
+  assert.deepEqual(apertiLink, ['HTTPS://Host.example/out.html'], 'schema in maiuscolo: passa l’indirizzo a openExternalLink')
   smonta()
 } finally {
   if (descNavigator) Object.defineProperty(globalThis, 'navigator', descNavigator)
@@ -1043,4 +1076,4 @@ try {
   for (const fn of ascoltoLingua) fn()
 }
 
-console.log('OK desktop: spia globale, download, palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, Auto/IT/EN persistente, modello della mappa e dati invariati, pulizia, indice di ricerca dopo un aggiornamento, pagina statica (link, copia, esporta)')
+console.log('OK desktop: spia globale, download, palette, pagina grande in iframe, bridge verso ctx.rest, tab, stato da /stato, aggiornamento su richiesta, errori, Auto/IT/EN persistente, modello della mappa e dati invariati, pulizia, indice di ricerca dopo un aggiornamento, pagina statica (link, copia, esporta), apri nel browser (SDK, poi host, poi window.open)')

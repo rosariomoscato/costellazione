@@ -840,15 +840,15 @@ function VistaCostellazione({ ctx }) {
       $esporta.set({ ...$esporta.get(), copiato: false, esito: { tipo: 'copiaErrore' } })
     }
   }
-  // Il browser di fuori lo apre l'host. In Hermes Desktop si usa openExternalLink dell'SDK (passa dal preload,
-  // window.hermesDesktop.openExternal: un <a target="_blank"> o ctx.openExternal qui erano lenti o muti); nella
-  // Webapp il bridge del browser lo fa window.open; in mancanza di tutto, si ripiega su window.open.
+  // Il browser di fuori lo apre l'host, con i mezzi dell'SDK e senza toccare il bridge nativo dell'app (regola 8
+  // del catalogo). In Hermes Desktop openExternalLink è la via giusta (collaudata il 23/12: un <a target="_blank">
+  // qui è muto, e ctx.openExternal in 1.0.8 non esiste). Dove l'SDK non la offre, si chiede all'host con
+  // ctx.openExternal; in mancanza, window.open (per esempio nella Webapp).
   const apriBrowser = async () => {
     if (!mappa.paginaUrl) return
     let aperto = false
     try {
-      const preload = typeof window !== 'undefined' && typeof window.hermesDesktop?.openExternal === 'function'
-      if (preload && typeof openExternalLink === 'function') {
+      if (typeof openExternalLink === 'function') {
         openExternalLink(mappa.paginaUrl)
         aperto = true
       } else if (typeof ctx.openExternal === 'function') {
