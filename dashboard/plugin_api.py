@@ -723,10 +723,133 @@ def indice_brain(c: ConfermaBrain):
     return dict(ok=True, stato="in_corso")
 
 
+_SPIA_SERRATURA = threading.Lock()
+_SPIA = {"chiave": None, "scadenza": 0, "vettori": None}
+
+
+def _leggi_spia(api):
+    """Una sonda per configurazione, anche in caso di errore. Mai bloccare i lavori."""
+    import sqlite3
+    import subprocess
+
+    if api.configurazione.sorgente not in ("file", "ambiente") or not api.radice.is_dir():
+        return None
+    avvio = _nucleo().avvio
+    try:
+        env = avvio.ambiente_qmd(api)
+    except (OSError, ValueError):
+        return None
+    home = env.get("USERPROFILE" if sys.platform == "win32" else "HOME") or Path.home()
+    cache = Path(env.get("XDG_CACHE_HOME") or Path(home) / ".cache")
+    indice = Path(env.get("INDEX_PATH") or cache / "qmd" / "index.sqlite")
+    if not indice.is_absolute() or not indice.is_file():
+        return None  # non far creare un indice vuoto al CLI
+    with _SPIA_SERRATURA:
+        try:
+            wal = indice.with_name(indice.name + "-wal")
+            chiave = (api, api.radice, api.opzione("SB_QMD_COLLEZIONE"), api.opzione("SB_QMD_AMBIENTE"),
+                      indice, indice.stat().st_mtime_ns, wal.stat().st_mtime_ns if wal.is_file() else None)
+        except OSError:
+            return None
+        if chiave == _SPIA["chiave"] and time.monotonic() < _SPIA["scadenza"]:
+            return _SPIA["vettori"]
+        try:
+            vettori = _spia_qmd(api, env, indice)
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
+            vettori = None
+        _SPIA.update(chiave=chiave, scadenza=time.monotonic() + 60, vettori=vettori)
+        return vettori
+
+
+def _spia_qmd(api, env, indice):
+    import subprocess
+
+    qmd = _nucleo().avvio.trova_qmd(casa=_casa())
+    if not qmd["ok"]:
+        return None
+    r = subprocess.run(qmd["comando"] + ["status"], capture_output=True, text=True,
+                       encoding="utf-8", timeout=6, check=False, env={**env, "INDEX_PATH": str(indice)})
+    if r.returncode != 0:
+        return None
+    testo = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout)
+    documenti, separatore, raccolte = testo.partition("\nCollections\n")
+    percorsi = re.findall(r"(?m)^Index: (.+)$", documenti)
+    if len(percorsi) != 1 or Path(percorsi[0]) != indice:
+        return None
+    if not separatore or not re.search(r"(?m)^QMD Status$", documenti):
+        return None
+    contatori = re.search(r"(?m)^Documents\n  Total: +([1-9]\d*) files indexed\n  Vectors: +(\d+) embedded$", documenti)
+    if not contatori:
+        return None
+    conteggi = {}
+    for nome in api.opzione("SB_QMD_COLLEZIONE").split(","):
+        if not re.fullmatch(r"[\w.-]+", nome):
+            return None
+        n = re.escape(nome)
+        blocchi = re.findall(rf"(?m)^  {n} \(qmd://{n}/\)\n    Pattern: +.+\n    Files: +([1-9]\d*) \(updated .+\)$", raccolte)
+        if len(blocchi) != 1 or int(blocchi[0]) > int(contatori[1]):
+            return None
+        conteggi[nome] = int(blocchi[0])
+    # QMD omette Pending a zero. Il totale e' globale, non della raccolta.
+    pendenti = re.search(r"(?m)^  Pending: +[1-9]\d* need embedding(?: \(run 'qmd embed'\))?$", documenti)
+    if "Pending" in documenti and not pendenti:
+        return None
+    mancanti = _verifica_raccolte(indice, api.radice, conteggi)
+    if mancanti is None or mancanti:
+        return mancanti
+    if pendenti:
+        return True if sum(conteggi.values()) == int(contatori[1]) else None
+    return False if int(contatori[2]) > 0 else None
+
+
+def _verifica_raccolte(indice, radice, conteggi):
+    """Il CLI non mostra il percorso. Verificalo e conta solo gli hash attivi, senza leggere le note."""
+    import sqlite3
+    from contextlib import closing
+
+    fine = time.monotonic() + 1
+    with closing(sqlite3.connect(indice.as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+        db.set_progress_handler(lambda: time.monotonic() >= fine, 1000)
+        db.execute("BEGIN")
+        mancanti = False
+        for nome, attesi in conteggi.items():
+            record = db.execute("SELECT path FROM store_collections WHERE name = ?", (nome,)).fetchone()
+            if not record or not isinstance(record[0], str) or not Path(record[0]).is_absolute():
+                return None
+            percorso = Path(record[0]).resolve(strict=True)
+            if percorso not in (radice.resolve(), (radice / "wiki").resolve()):
+                return None
+            totale, incompleti = db.execute("""
+                SELECT COUNT(*), SUM(NOT EXISTS (
+                    SELECT 1 FROM content_vectors v WHERE v.hash = d.hash
+                    GROUP BY v.hash
+                    HAVING COUNT(*) = MAX(v.total_chunks)
+                       AND MIN(v.total_chunks) = MAX(v.total_chunks)
+                       AND COUNT(v.total_chunks) = COUNT(*)
+                       AND COUNT(DISTINCT v.seq) = COUNT(*)
+                       AND MIN(v.seq) = 0 AND MAX(v.seq) = COUNT(*) - 1
+                       AND MIN(typeof(v.seq) = 'integer') = 1
+                )) FROM documents d WHERE d.collection = ? AND d.active = 1
+            """, (nome,)).fetchone()
+            if totale != attesi:
+                return None
+            mancanti |= bool(incompleti)
+        return mancanti
+
+
 @router.get("/indicizza")
 def stato_indice():
     with _INDICE_SERRATURA:
-        return {"ok": True, **_INDICE}
+        if _INDICE["stato"] != "ferma":
+            return {"ok": True, **_INDICE}
+    api = _api_nucleo()
+    vettori = _leggi_spia(api)
+    with _INDICE_SERRATURA:
+        esito = {"ok": True, **_INDICE}
+        if _INDICE["stato"] == "ferma" and api is _NUCLEO_API and vettori is not None:
+            # La diagnosi non certifica il completamento di un lavoro interrotto.
+            esito["vettori"] = vettori
+        return esito
 
 
 # ----- diagnosi del motore: CPU o GPU, documenti da ricalcolare, stima del tempo (letta da ``qmd doctor``) -----

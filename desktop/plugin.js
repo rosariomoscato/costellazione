@@ -915,14 +915,14 @@ function VistaCostellazione({ ctx }) {
   })
 }
 
-// /indicizza GET restituisce solo l'ultimo lavoro noto al servizio, non una diagnosi QMD.
+// A servizio appena avviato, 'ferma' può includere la diagnosi dei vettori QMD.
 const $tonoIndice = atom('muted')
 let indiceDaAggiornare = false  // /indicizza non sa se l'archivio è cambiato dopo l'ultimo lavoro
 function tonoIndice(s) {
   if (s?.ok === false || s?.stato === 'errore') return 'bad'
   if (s?.ok !== true) return 'muted'
   if (s.stato === 'in_corso' || s.vettori === true) return 'warn'
-  return s.stato === 'pronta' && s.vettori === false ? 'good' : 'muted'
+  return (s.stato === 'pronta' || s.stato === 'ferma') && s.vettori === false ? 'good' : 'muted'
 }
 
 function Spia({ ctx }) {

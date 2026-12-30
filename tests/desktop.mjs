@@ -326,6 +326,7 @@ clicSpia(); rendi(); await tick(); spia(); await tick()
 assert.equal(tab(rendi(), 'Stato').props['aria-pressed'], true)
 assert.equal(iframe(rendi()), null)
 for (const [indice, atteso] of [
+  [{ stato: 'ferma', vettori: false }, 'good'], [{ stato: 'ferma', vettori: true }, 'warn'],
   [{ stato: 'pronta', vettori: true }, 'warn'], [{ stato: 'in_corso' }, 'warn'],
   [{ stato: 'errore' }, 'bad'], [{ stato: 'ferma' }, 'muted'], [{}, 'muted']
 ]) {

@@ -1,6 +1,12 @@
 # Costellazione: registro dello stato
 
-### Punto di ripresa (23 dicembre 2026, integrazione Desktop)
+### Fase 4 (30 dicembre 2026)
+
+- Guida Node.js: download dalla fonte ufficiale, verifica locale della versione. Scanner Hermes 1.0.8: `safe` sulla modifica isolata. Rimangono da esaminare gli avvisi di compatibilità del catalogo (API private e bridge Desktop).
+- Spia: verifica al primo avvio tramite `qmd status` e lettura dei metadati SQLite della raccolta configurata. Non certifica che eventuali modifiche esterne alle note siano già indicizzate. La diagnosi non completa un lavoro interrotto.
+- Da verificare: installazione da GitHub su ambiente pulito, accensione della spia nell'app reale e ripetizione su una seconda macchina. Gli identificativi storici sotto possono precedere la riscrittura del repository.
+
+### Storico (23 dicembre 2026, integrazione Desktop)
 
 - [x] Desktop 1.0.8+39, versione precedente: la palette apre la stessa mappa della barra laterale. Clic sul risultato verificato. L'italiano non compare fra le lingue di Hermes installate.
 - [x] Sorgenti integrati in locale: selettore Auto/Italiano/English, spia globale che apre Stato, download fino a 4 MiB con verifica di integrità. Test `desktop.mjs`, `download.py`, `pagina.py`, `doctor` e `validate` superati. Non equivale a installazione.
