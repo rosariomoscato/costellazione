@@ -208,7 +208,9 @@ def dati(api, radice, massimo=800):
         correlati = []
         for grezzo in mappa.LINK_WIKI.findall(corpo):             # [[nome|etichetta]] -> la stella, se esiste
             bersaglio = grezzo.split("|")[0].strip()
-            candidati = [bersaglio if "/" in bersaglio else gruppo + "/" + bersaglio, per_nome.get(bersaglio.lower())]
+            # Stesso ordine di legami(): prima il nome in tutta la cartella, poi il gruppo della nota.
+            candidati = [per_nome.get(bersaglio.lower())] if "/" not in bersaglio else []
+            candidati.append(bersaglio if "/" in bersaglio else gruppo + "/" + bersaglio)
             correlati.append(next((c for c in candidati if c in per_id.values()), grezzo.strip()))
         nodi.append({
             "id": identificatore, "wiki": gruppo, "titolo": n["titolo"], "desc": descrizione(corpo, meta),
@@ -421,7 +423,7 @@ def html(modello, dati_pagina, adattatore=True):
     pagina = pagina.replace("<h1>Costellazione<span>second brain</span></h1>", "<h1>Costellazione<span>le tue note, collegate</span></h1>", 1)
     pagina = re.sub(r'<p id="firma">.*?</p>',
                     '<p id="firma"><a href="https://rosmoscato.xyz" target="_blank" rel="noopener noreferrer">Rosario Moscato</a> · Apache 2.0<br>'
-                    'ricerca e chat locali: i documenti restano sul tuo computer</p>', pagina, count=1, flags=re.S)
+                    'la chat può inviare brani al modello</p>', pagina, count=1, flags=re.S)
     for vecchio, nuovo in (SOSTITUZIONI if adattatore else SOSTITUZIONI_FLUSSO):
         pagina = pagina.replace(vecchio, nuovo)
     return pagina.replace("<head>", "<head>" + ADATTATORE, 1) if adattatore else pagina

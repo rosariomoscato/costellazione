@@ -2,6 +2,8 @@
 
 ### Fase 4 (30 dicembre 2026)
 
+- Documentazione: README in inglese e italiano, guida rapida bilingue, note tecniche e CHANGELOG (Unreleased). Demo `demo/astronomy`: 9 note, 11 legami. Due schermate in inglese generate nel browser con `paginaInglese` di Desktop, non nell’app. Corretto e provato il link Tides → Orbits and Gravity tra cartelle. La firma avverte che la chat può inviare brani al modello. Pagina 47/47, statica 34/34, suite Desktop e scheda superate. Resta il collaudo del percorso completo nell’app su un profilo pulito.
+
 - Guida Node.js: download dalla fonte ufficiale, verifica locale della versione. Scanner Hermes 1.0.8: `safe` sulla modifica isolata. Rimangono da esaminare gli avvisi di compatibilità del catalogo (API private e bridge Desktop).
 - Spia: verifica al primo avvio tramite `qmd status` e lettura dei metadati SQLite della raccolta configurata. Non certifica che eventuali modifiche esterne alle note siano già indicizzate. La diagnosi non completa un lavoro interrotto.
 - Da verificare: installazione da GitHub su ambiente pulito, accensione della spia nell'app reale e ripetizione su una seconda macchina. Gli identificativi storici sotto possono precedere la riscrittura del repository.

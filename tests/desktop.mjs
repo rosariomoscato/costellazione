@@ -414,6 +414,7 @@ const originale = modello.replace('@@DATI@@', datiMappa).replace('<head>', '<hea
 risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: originale } : STATO
 plugin.register(ctx); smonta(); rendi(); await tick()
 const inglese = iframe(rendi()).props.srcDoc
+assert.ok(inglese.includes("' incoming link'"), 'singolare inglese per una sola citazione')
 for (const s of ['<html lang="en">', '>Ask</button>', '>Shuffle</button>', 'Answer: ', 'semantic search', 'preparing the answer', 'Related articles', 'Sources in raw', 'Labels: ', 'Effects: ', "'document'", `const DATI = ${datiMappa};`]) {
   assert.ok(inglese.includes(s), `mappa inglese: ${s}`)
 }

@@ -694,7 +694,7 @@ function VistaStato({ ctx }) {
 const MAPPA_EN = [
   ['<html lang="it">', '<html lang="en">'],
   ['le tue note, collegate', 'your notes, connected'],
-  ['ricerca e chat locali: i documenti restano sul tuo computer', 'local search and chat: your documents stay on your computer'],
+  ['la chat può inviare brani al modello', 'Chat may send excerpts to your model provider.'],
   ['Riduci il pannello', 'Collapse panel'],
   ['Scatta una foto della costellazione (PNG)', 'Save a snapshot of the constellation (PNG)'],
   ['aggiornata <span', 'updated <span'],
@@ -731,6 +731,7 @@ const MAPPA_EN = [
   ['Fonte in raw · usata da ', 'Source in raw · used by '],
   ["' articoli", "' articles"],
   [' link in entrata', ' incoming links'],
+  ["' collegamento in entrata'", "' incoming link'"],
   ["' vicini'", "' neighbors'"],
   ["' collegamenti'", "' links'"],
   ["' fonti'", "' sources'"],

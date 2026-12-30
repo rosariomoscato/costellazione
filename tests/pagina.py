@@ -133,7 +133,8 @@ with tempfile.TemporaryDirectory() as cartella:
     controllo("html: il titolo non parla piu' del second brain personale", "<title>Costellazione</title>" in pagina
               and "<span>second brain</span>" not in pagina and "<span>le tue note, collegate</span>" in pagina)
     controllo("html: la firma resta dell'autore, senza il motto personale",
-              "Rosario Moscato</a> · Apache 2.0" in pagina and "handcrafted by a human" not in pagina)
+              "Rosario Moscato</a> · Apache 2.0" in pagina and "handcrafted by a human" not in pagina
+              and "la chat può inviare brani al modello" in pagina)
     fatte = nucleo.pagina.sostituzioni_fatte(modello, pagina)
     controllo("html: i percorsi dei file del modello passano tutti dal plugin (fonti, immagini, link dei risultati)",
               all(fatte.values()), f"| {fatte}")
@@ -253,6 +254,31 @@ profilo = ContextVar("profilo", default="altro")
 profilo.set("richiesta")
 risultato = list(nucleo.pagina._ritmo((("pezzo", profilo.get()) for _ in range(1)), 0))
 controllo("la generazione eredita il contesto Hermes", risultato == [("pezzo", "richiesta")], str(risultato))
+
+# Un [[nome]] senza percorso deve diventare un link anche quando la nota sta in un'altra cartella: la stessa
+# regola di pagina.legami (prima il nome in tutta la cartella, poi il gruppo). Si prova il modello in Node.
+import subprocess
+modello = (QUI.parent / "dashboard" / "pagina" / "costellazione-modello.html").read_text(encoding="utf-8")
+blocco = re.search(r"  function sfuggi\(.*?(?=\n  function rendi\()", modello, re.S)
+controllo("modello: il blocco che compone il testo della nota c'e'", blocco is not None)
+if blocco:
+    with tempfile.TemporaryDirectory() as temp:
+        script = Path(temp) / "componi.js"
+        script.write_text(
+            "var DATI = {nodi: [{id: 'g1/alfa', titolo: 'Alfa'}, {id: 'g1/beta', titolo: 'Beta'}, {id: 'appunti/sciolta', titolo: 'Sciolta'}]};\n"
+            "var indice = new Map(DATI.nodi.map(function (a) { return [a.id, a]; }));\n"
+            + blocco.group(0) + "\n"
+            "console.log(JSON.stringify([componi('Vedi [[beta]]', 'g1'), componi('Vedi [[sciolta]]', 'g1'),\n"
+            "  componi('Vedi [[gamma]]', 'g1'), componi('Vedi [[beta]]', 'g1', 'raw/libro.md')]));\n", encoding="utf-8")
+        r = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try:
+        link_stesso, link_altro, ignoto, fonte = json.loads(r.stdout)
+    except ValueError:
+        link_stesso = link_altro = ignoto = fonte = ""
+    controllo("modello: [[nome]] dello stesso gruppo e' un link", link_stesso == 'Vedi <a data-nodo="g1/beta">Beta</a>', link_stesso)
+    controllo("modello: [[nome]] di un'altra cartella e' un link alla nota giusta", link_altro == 'Vedi <a data-nodo="appunti/sciolta">Sciolta</a>', link_altro)
+    controllo("modello: [[nome]] senza nota resta testo, senza percorso inventato", ignoto == "Vedi gamma", ignoto)
+    controllo("modello: nel testo di una fonte i nomi restano testo", fonte == "Vedi beta", fonte)
 
 print(f"\npagina: {sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

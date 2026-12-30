@@ -556,7 +556,7 @@ const DATI = @@DATI@@;
       ctx.font = font; ctx.textBaseline = 'middle';
       ctx.fillText(testo, scelta[0], scelta[1] + altezza / 2);
       if (m === selezione) {
-        var sotto = m.tipo === 'fonte' ? 'fonte in raw · ' + m.in + ' articoli' : m.in + ' link in entrata · ' + (vicini.get(m) || new Set()).size + ' vicini';
+        var sotto = m.tipo === 'fonte' ? 'fonte in raw · ' + m.in + ' articoli' : entranti(m.in) + ' · ' + (vicini.get(m) || new Set()).size + ' vicini';
         ctx.font = '10.5px -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.fillStyle = '#9aa8cf';
         ctx.fillText(sotto, scelta[0], scelta[1] + altezza / 2 + 13 / sx);
         occupati.push({ x: scelta[0], y: scelta[1] + altezza, w: ctx.measureText(sotto).width, h: 12 });
@@ -632,6 +632,16 @@ const DATI = @@DATI@@;
 
   function sfuggi(testo) { return String(testo).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
+  // Il nome del file (senza percorso) -> id della prima nota con quel nome: la stessa regola di pagina.legami,
+  // cosi' un [[nome]] porta alla nota anche quando sta in un'altra cartella (non solo nello stesso gruppo).
+  var perNome = Object.create(null);
+  DATI.nodi.forEach(function (a) {
+    var k = a.id.slice(a.id.lastIndexOf('/') + 1).toLowerCase();
+    if (!(k in perNome)) perNome[k] = a.id;
+  });
+
+  function entranti(n) { return n + (n === 1 ? ' collegamento in entrata' : ' link in entrata'); }
+
   function legame(chiave, etichetta) {
     if (!indice.has(chiave)) return sfuggi(etichetta || chiave);
     return '<a data-nodo="' + chiave + '">' + sfuggi(etichetta || indice.get(chiave).titolo) + '</a>';
@@ -651,8 +661,8 @@ const DATI = @@DATI@@;
       s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (tutto, bersaglio, nome) { return sfuggi(nome || bersaglio); });
     } else {
       s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (tutto, bersaglio, nome) {
-        var b = bersaglio.trim(), chiave = b.indexOf('/') >= 0 ? b : wiki + '/' + b;
-        return legame(chiave, nome);
+        var b = bersaglio.trim(), chiave = b.indexOf('/') >= 0 ? b : (perNome[b.toLowerCase()] || wiki + '/' + b);
+        return indice.has(chiave) ? legame(chiave, nome) : sfuggi(nome || b);   // nessuna nota: il nome com'e', senza percorso
       });
     }
     s = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, function (tutto, etichetta, url) {
@@ -724,7 +734,7 @@ const DATI = @@DATI@@;
       html += rendi(a.corpo || '', function (x) { return componi(x, n.wiki); });
       if (a.correlati && a.correlati.length) html += '<h4>Articoli correlati</h4><div class="chips">' + a.correlati.map(function (k) { return legame(k); }).join('') + '</div>';
       if (a.fonti && a.fonti.length) html += '<h4>Fonti</h4><ul>' + a.fonti.map(function (f) { return '<li><code>' + sfuggi(f) + '</code></li>'; }).join('') + '</ul>';
-      html += '<div class="percorso">' + sfuggi(n.id) + ' · ' + n.in + ' link in entrata</div>';
+      html += '<div class="percorso">' + sfuggi(n.id) + ' · ' + entranti(n.in) + '</div>';
     }
     sCorpo.innerHTML = html; sCorpo.scrollTop = 0;
     bIndietro.style.display = storia.length > 1 ? 'inline-block' : 'none';
@@ -1112,7 +1122,7 @@ const DATI = @@DATI@@;
     if (prima !== sottoMouse) { if (sottoMouse) sottoMouse.tMira = tempo; tela.classList.toggle('mira', !!sottoMouse); richiedi(); }
     if (sottoMouse) {
       tip.innerHTML = ''; var b = document.createElement('b'); b.textContent = sottoMouse.titolo; tip.appendChild(b);
-      var s = document.createElement('span'); s.textContent = sottoMouse.tipo === 'fonte' ? 'Fonte in raw · usata da ' + sottoMouse.in + ' articoli' : (sottoMouse.desc || '') + ' · ' + sottoMouse.in + ' link in entrata'; tip.appendChild(s);
+      var s = document.createElement('span'); s.textContent = sottoMouse.tipo === 'fonte' ? 'Fonte in raw · usata da ' + sottoMouse.in + ' articoli' : (sottoMouse.desc || '') + ' · ' + entranti(sottoMouse.in); tip.appendChild(s);
       tip.style.borderLeftColor = colori[sottoMouse.wiki];
       tip.style.left = Math.min(ev.clientX + 18, W - 320) + 'px';
       tip.style.top = Math.min(ev.clientY + 20, H - 120) + 'px'; tip.style.display = 'block';
