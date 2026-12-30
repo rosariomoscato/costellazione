@@ -10,6 +10,10 @@ node_modules/
 
 # Segreti: mai nel repository
 .env
+
+# Output locali dei test: contengono i titoli delle note personali, mai pubblicati
+costellazione-prova.json
+cache/costellazione-prova.json
 *.token
 *.pwd
 auth.json

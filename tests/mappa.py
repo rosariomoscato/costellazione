@@ -72,7 +72,10 @@ controllo("cartella vera: i gradi contano gli archi", all(gradi[a] >= 1 and grad
 top = sorted(nodi, key=lambda n: -n["grado"])[:5]
 print("     piu' collegate:", [(n["titolo"][:28], n["grado"]) for n in top])
 if not solo_espliciti:
-    out = QUI.parent / "costellazione-prova.json"
+    # Output locale per guardare la mappa: contiene i titoli delle note personali, quindi resta fuori dal
+    # repository (in .gitignore): un `git add -A` non deve mai pubblicarlo.
+    out = QUI.parent / "cache" / "costellazione-prova.json"
+    out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
     print(f"     mappa scritta in {out.name} ({out.stat().st_size // 1024} KB)")
 riusciti = sum(esiti)
