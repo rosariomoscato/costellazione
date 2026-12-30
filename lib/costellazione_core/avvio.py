@@ -224,8 +224,9 @@ def comandi_guida(cartella, collezione, qmd_ok, server_ok, node_ok, piattaforma=
     """I comandi da copiare, nell'ordine, solo quelli che servono."""
     comandi = []
     if not node_ok:
-        comandi.append({"titolo": "1. Installa Node 22 (o superiore), poi riapri il terminale",
-                        "comando": "winget install OpenJS.NodeJS.LTS" if piattaforma == "windows" else "curl -fsSL https://fnm.vercel.app/install | bash && fnm install 22"})
+        comandi.append({"titolo": "1. Installa Node.js LTS (22 o superiore) da https://nodejs.org/en/download, "
+                                  "poi riapri il terminale e verifica la versione",
+                        "comando": "node --version"})
     if not qmd_ok:
         comandi.append({"titolo": "2. Installa QMD", "comando": "npm install -g @tobilu/qmd"})
         comandi.append({"titolo": "3. Aggiungi la cartella delle note come collezione",

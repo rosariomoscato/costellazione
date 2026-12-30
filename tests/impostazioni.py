@@ -58,6 +58,11 @@ nessuno = avvio.comandi_guida("C:/note", "note", qmd_ok=True, server_ok=True, no
 controllo("comandi: con tutto a posto resta solo l'indicizzazione", len(nessuno) == 1 and "qmd update" in nessuno[0]["comando"])
 controllo("comandi: a vuoto tutte le passo, nell'ordine", [c["titolo"][0] for c in tutti] == ["1", "2", "3", "4", "5"] and "collection add" in tutti[2]["comando"], f"| {[c['titolo'][:2] for c in tutti]}")
 
+for sistema in ("windows", "linux", "darwin"):
+    primo = avvio.comandi_guida("/note", "note", False, False, False, sistema)[0]
+    controllo(f"Node su {sistema}: fonte ufficiale e sola verifica della versione",
+              "https://nodejs.org/en/download" in primo["titolo"] and primo["comando"] == "node --version")
+
 # 5. ambiente e indicizzazione (comando finto: due righe, la seconda chiede embed)
 api = nucleo.Api(Path.home() / "second-brain", Path(os.environ["HERMES_HOME"]) / ".env")
 env = avvio.ambiente_qmd(api)
