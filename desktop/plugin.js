@@ -984,7 +984,7 @@ function Pagina({ ctx, cambiaLingua }) {
             children: [
               jsxs('h1', {
                 className: 'flex items-center gap-2 text-base font-semibold',
-                children: [jsx(StatusDot, { tone: spia }), t('pagina.titolo')]
+                children: [jsx('img', { alt: '', width: 24, height: 24, src: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIyMSIgZmlsbD0iIzEwMUYzMyIvPjxwYXRoIGQ9Ik03MCAyNiA0NCAxNyAyMCAzNiAyMiA2MyA0OCA3OSA3NCA2NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOEZENkZBIiBzdHJva2Utd2lkdGg9IjEwIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48Y2lyY2xlIGN4PSI0NCIgY3k9IjE3IiByPSI4IiBmaWxsPSIjRjhGNUVCIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIzNiIgcj0iNyIgZmlsbD0iI0Y4RjVFQiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iNjMiIHI9IjciIGZpbGw9IiNGOEY1RUIiLz48Y2lyY2xlIGN4PSI0OCIgY3k9Ijc5IiByPSI4IiBmaWxsPSIjRjhGNUVCIi8+PGNpcmNsZSBjeD0iNzQiIGN5PSI2NiIgcj0iOCIgZmlsbD0iI0Y4RjVFQiIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDcwIDI2KSBzY2FsZSgwLjk1KSIgZmlsbD0iI0ZGQkE3NyIgZD0iTTAgLTIxIFEzIC00IDIwIDAgUTMgNCAwIDIxIFEtMyA0IC0yMCAwIFEtMyAtNCAwIC0yMVoiLz48L3N2Zz4=' }), jsx(StatusDot, { tone: spia }), t('pagina.titolo')]
               }),
               jsx('div', { className: 'text-(--ui-text-tertiary)', children: t('pagina.sottotitolo') })
             ]

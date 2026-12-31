@@ -1,4 +1,4 @@
-# Costellazione
+# <img src="docs/brand/icona-64.png" width="36" height="36" alt=""> Costellazione
 
 [English](README.md) · [Guida rapida](docs/quick-start.md#guida-rapida) · [Novità](CHANGELOG.md)
 

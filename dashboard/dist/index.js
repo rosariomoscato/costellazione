@@ -5,6 +5,7 @@
   const SDK = window.__HERMES_PLUGIN_SDK__;
   if (!SDK || !window.__HERMES_PLUGINS__) return;
   const React = SDK.React;
+  const ARCO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIyMSIgZmlsbD0iIzEwMUYzMyIvPjxwYXRoIGQ9Ik03MCAyNiA0NCAxNyAyMCAzNiAyMiA2MyA0OCA3OSA3NCA2NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOEZENkZBIiBzdHJva2Utd2lkdGg9IjEwIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48Y2lyY2xlIGN4PSI0NCIgY3k9IjE3IiByPSI4IiBmaWxsPSIjRjhGNUVCIi8+PGNpcmNsZSBjeD0iMjAiIGN5PSIzNiIgcj0iNyIgZmlsbD0iI0Y4RjVFQiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iNjMiIHI9IjciIGZpbGw9IiNGOEY1RUIiLz48Y2lyY2xlIGN4PSI0OCIgY3k9Ijc5IiByPSI4IiBmaWxsPSIjRjhGNUVCIi8+PGNpcmNsZSBjeD0iNzQiIGN5PSI2NiIgcj0iOCIgZmlsbD0iI0Y4RjVFQiIvPjxwYXRoIHRyYW5zZm9ybT0idHJhbnNsYXRlKDcwIDI2KSBzY2FsZSgwLjk1KSIgZmlsbD0iI0ZGQkE3NyIgZD0iTTAgLTIxIFEzIC00IDIwIDAgUTMgNCAwIDIxIFEtMyA0IC0yMCAwIFEtMyAtNCAwIC0yMVoiLz48L3N2Zz4=";
   const hooks = SDK.hooks;
   const BASE = "/api/plugins/costellazione";
 
@@ -378,6 +379,10 @@
       Object.assign(chiudi.style, { fontSize: "12px", padding: "4px 10px", cursor: "pointer", background: "transparent", color: "#dfe6ff",
                                     border: "1px solid #2a3350", borderRadius: "6px" });
       chiudi.addEventListener("click", props.chiudi);
+      const logo = document.createElement("img");
+      logo.src = ARCO; logo.alt = ""; logo.width = logo.height = 22;
+      titolo.prepend(logo);
+      logo.style.cssText = "vertical-align:middle;margin-right:8px";
       bara.append(titolo, suggerimento, chiudi);
       const errore = document.createElement("div");
       Object.assign(errore.style, { padding: "18px", color: "#f88", display: "none" });
@@ -533,7 +538,8 @@
     };
 
     return React.createElement("div", { style: { padding: "18px", fontSize: "14px" } },
-      React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } }, "Costellazione"),
+      React.createElement("h2", { style: { margin: "0 0 4px", fontSize: "18px" } },
+        React.createElement("img", { src: ARCO, alt: "", width: 26, height: 26, style: { display: "inline-block", verticalAlign: "middle", marginRight: 8 } }), "Costellazione"),
       React.createElement("p", { style: { margin: "0 0 14px", color: "var(--ui-text-secondary, #aab4d8)" } },
         "Il tuo Second Brain per documenti e note: ricerca per significato e chat con citazioni."),
       React.createElement(Cielo, { api: api, riquadro: riquadro, etichetta: etichetta, codice: codice, bottone: bottone, suCerca: lanciaRicerca,

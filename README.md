@@ -1,4 +1,4 @@
-# Costellazione
+# <img src="docs/brand/icona-64.png" width="36" height="36" alt=""> Costellazione
 
 [Italiano](README.it.md) · [Quick start](docs/quick-start.md) · [Changelog](CHANGELOG.md)
 
