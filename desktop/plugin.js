@@ -1013,7 +1013,7 @@ function Pagina({ ctx, cambiaLingua }) {
 export default {
   id: ID,
   name: 'Costellazione',
-  description: 'La costellazione delle note e lo stato del Second Brain, con ricerca e chat.',
+  description: 'The constellation of your notes and the Second Brain status, with search and chat.',
   register(ctx) {
     $vista.set(INIZIALE())
     $mappa.set(INIZIALE_MAPPA())

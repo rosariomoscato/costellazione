@@ -1,6 +1,6 @@
 name: costellazione
 version: 0.1.0
-description: "Costellazione: il tuo Second Brain per documenti e note. Ricerca semantica locale, mappa a costellazione e chat con citazioni."
+description: "Costellazione: a Second Brain for documents and notes. Semantic search, a constellation map of your links, and chat with citations."
 author: Rosario Moscato
 license: Apache-2.0
 homepage: https://github.com/rosariomoscato/costellazione

@@ -12,10 +12,10 @@
 hermes plugins install rosariomoscato/costellazione
 ```
 
-È un’**anteprima da GitHub**, non una release del catalogo. Esamina il codice prima di attivare il plugin. In Hermes Desktop apri **Agents → Hermes → Plugins**. Attiva il backend `costellazione` e la voce separata **Costellazione** in fondo alla pagina. Nella dashboard web trovi la scheda sotto **Plugins**.
+È un’**anteprima da GitHub**, non una release del catalogo. Esamina il codice prima di attivare il plugin. L’installer avverte «custom (unreviewed) source»: è atteso per un plugin della comunità. Rispondi **y** a «Enable 'costellazione' now?» per attivarlo durante l’installazione. In Hermes Desktop apri **Agents → Hermes → Plugins**: il backend `costellazione` e la voce separata **Costellazione** in fondo alla pagina sono già attivi; se hai risposto **N**, attivali entrambi. Nella dashboard web trovi la scheda sotto **Plugins**.
 
-1. Copia la [cartella dimostrativa di astronomia](demo/astronomy) dal plugin installato in una posizione scrivibile, conservando le sottocartelle.
-2. In **Costellazione → Stato** scegli **Apri un Second Brain esistente**, seleziona la copia e premi **Salva cartella**. Cambi la cartella attiva, non la raccolta QMD. Se hai già un archivio, usa un profilo di prova.
+1. Copia la [cartella dimostrativa di astronomia](demo/astronomy) dal plugin installato in una posizione scrivibile, conservando le sottocartelle. Sta nella cartella dei dati di Hermes: `%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` su Windows, `~/.hermes/plugins/costellazione/demo/astronomy` su Linux.
+2. Apri **Costellazione** dalla barra laterale a sinistra (oppure **Search** → «Costellazione: apri la pagina»), vai su **Stato**, scegli **Apri un Second Brain esistente**, seleziona la copia e premi **Salva cartella**. Cambi la cartella attiva, non la raccolta QMD. Se hai già un archivio, prova la demo su un’installazione Hermes separata, non su un secondo profilo dello stesso gateway: con Hermes Desktop 1.0.8 e gateway 1.1.2 da lì il plugin è risultato capace di leggere la configurazione del profilo predefinito.
 3. Apri la mappa, scrivi `Tides` e seleziona il risultato. Segui **Orbits and Gravity** per leggere la nota collegata in un’altra cartella.
 
 ![La nota Tides aperta con il collegamento a Orbits and Gravity](docs/nota-aperta.png)
@@ -44,7 +44,7 @@ I file e l’indice QMD locale restano sulla macchina. **Le chiamate ai modelli 
 
 ## Sviluppo e segnalazioni
 
-Provato con Hermes 1.0.8 su Windows. Il [nucleo Python](https://github.com/rosariomoscato/costellazione/tree/main/lib/costellazione_core) richiede Python 3.11 o successivo e si installa dal repository con `pip install .`. Il test `node tests/desktop.mjs` simula l’SDK Desktop. Consulta le [note tecniche](docs/tecnica.it.md) per configurazione e altri test.
+Provato su Windows con Hermes Desktop 1.0.8 e Hermes Agent 1.1.2. Il [nucleo Python](https://github.com/rosariomoscato/costellazione/tree/main/lib/costellazione_core) richiede Python 3.11 o successivo e si installa dal repository con `pip install .`. Il test `node tests/desktop.mjs` simula l’SDK Desktop. Consulta le [note tecniche](docs/tecnica.it.md) per configurazione e altri test.
 
 Per [segnalare un problema o proporre un’idea](https://github.com/rosariomoscato/costellazione/issues), scrivi in italiano o in inglese. Indica le versioni e un esempio minimo, senza allegare l’archivio personale.
 

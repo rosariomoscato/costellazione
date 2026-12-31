@@ -44,7 +44,8 @@ SDK già partita può terminare in seguito; al massimo due riscritture per proce
 Il file `HERMES_HOME/logs/costellazione.log` distingue riscrittura, QMD, primo testo e durata totale.
 
 Nessuna chiave in questo file: il plugin usa il modello configurato in Hermes. Dopo averlo modificato,
-il bottone **"Rileggi la configurazione"** nella scheda lo applica senza riavviare.
+il bottone **"Rileggi la configurazione"** nella scheda lo applica senza riavviare il gateway; gli
+strumenti dell'agente, che tengono una cache separata, seguono il file solo dopo un riavvio di Hermes.
 
 ## Sviluppo
 

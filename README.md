@@ -12,10 +12,10 @@
 hermes plugins install rosariomoscato/costellazione
 ```
 
-This is a **preview from GitHub**, not a catalog release. Review the source before enabling the plugin. In Hermes Desktop, go to **Agents → Hermes → Plugins** and enable both the `costellazione` backend and the separate **Costellazione** entry near the bottom. In the web dashboard, look under **Plugins**.
+This is a **preview from GitHub**, not a catalog release. Review the source before enabling the plugin. The installer warns *custom (unreviewed) source*: expected for a community plugin. Answer **y** to *Enable 'costellazione' now?* to turn it on during installation. In Hermes Desktop, open **Agents → Hermes → Plugins**: the `costellazione` backend and the separate **Costellazione** entry near the bottom are already on; if you answered **N**, turn both on. In the web dashboard, look under **Plugins**.
 
-1. Copy the [astronomy folder](demo/astronomy) from the installed plugin to a writable location. Keep its subfolders together.
-2. In **Costellazione → Status**, select **Open an existing Second Brain**, choose the copied folder and click **Save folder**. This changes the active folder, not the QMD collection. Use a test profile if you already have a library.
+1. Copy the [astronomy folder](demo/astronomy) from the installed plugin to a writable location, keeping its subfolders together. It is inside your Hermes data directory: `%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` on Windows, `~/.hermes/plugins/costellazione/demo/astronomy` on Linux.
+2. Open **Costellazione** from the left sidebar (or **Search** → *Costellazione: open the page*), go to **Status**, select **Open an existing Second Brain**, choose the copied folder and click **Save folder**. This changes the active folder, not the QMD collection. If you already have a library, try the demo on a separate Hermes installation, not on a second profile of the same gateway: with Hermes Desktop 1.0.8 and gateway 1.1.2 the plugin has been seen to read the default profile's configuration from there.
 3. Open the map, type `Tides` and select the result. Follow **Orbits and Gravity** to read the linked note in another folder.
 
 ![Tides open in the reading panel, with a link to Orbits and Gravity](docs/nota-aperta.png)
@@ -44,7 +44,7 @@ The files and local QMD index stay on your machine. **Model calls can send text 
 
 ## Development and feedback
 
-Tested with Hermes 1.0.8 on Windows. The Python core lives in [`lib/costellazione_core`](https://github.com/rosariomoscato/costellazione/tree/main/lib/costellazione_core) and requires Python 3.11 or newer. From a checkout, use `pip install .` for the core alone. The Desktop harness uses a simulated SDK: `node tests/desktop.mjs`. See the [Italian technical notes](docs/tecnica.it.md) for configuration and additional tests.
+Tested on Windows with Hermes Desktop 1.0.8 and Hermes Agent 1.1.2. The Python core lives in [`lib/costellazione_core`](https://github.com/rosariomoscato/costellazione/tree/main/lib/costellazione_core) and requires Python 3.11 or newer. From a checkout, use `pip install .` for the core alone. The Desktop harness uses a simulated SDK: `node tests/desktop.mjs`. See the [Italian technical notes](docs/tecnica.it.md) for configuration and additional tests.
 
 Report a [bug or idea](https://github.com/rosariomoscato/costellazione/issues) in English or Italian. Include the versions and a minimal example, not your personal archive.
 
