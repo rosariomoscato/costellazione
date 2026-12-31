@@ -483,13 +483,20 @@ class Api:
 
     # ----- QMD -----
 
-    def qmd(self, sottoquery, limite=LIMITE_QMD):
+    def qmd(self, sottoquery, limite=LIMITE_QMD, domanda=""):
         # L'ordine e' il peso: la prima sotto-query vale il doppio (i termini esatti del concetto domandato),
         # i titoli degli articoli collegati vengono dopo la parafrasi e costano solo una ricerca lessicale.
         voci = [{"type": "lex" if tipo == "vicini" else tipo, "query": sottoquery[tipo].strip()}
                 for tipo in ("lex", "vec", "vicini", "hyde") if (sottoquery.get(tipo) or "").strip()]
         if not voci:
             raise ErroreApi("query_vuota", "nessuna sotto-query da passare al motore di ricerca", 400)
+        # La domanda nella lingua di chi scrive si manda sempre come ricerca vettoriale, accanto alle
+        # sotto-query costruite dal modello: quelle possono tradurla, e il modello di embedding di QMD
+        # puo' non capire una lingua diversa dalla sua (visto il 31/12/2026 sul Bosgame: "maree" in
+        # vettoriale dava zero risultati, "tides" li dava).
+        domanda = (domanda or "").strip()[:400]
+        if domanda and not any(v["type"] == "vec" and v["query"] == domanda for v in voci):
+            voci.append({"type": "vec", "query": domanda})
         inizio = time.time()
         try:
             risposta = _http(self.opzione("SB_QMD_URL"),
@@ -544,7 +551,7 @@ class Api:
         except ErroreApi as e:
             self.ricorda("costruttore di query saltato: " + e.messaggio[:200])
             sottoquery, info = self.riserva(domanda)
-        risultati, tempo_qmd = self.qmd(sottoquery)
+        risultati, tempo_qmd = self.qmd(sottoquery, domanda=domanda)
         articoli, fonti = self.classifica(risultati)
         return {
             "ok": True,
@@ -611,7 +618,7 @@ class Api:
             self.ricorda("chat: costruttore saltato: " + e.messaggio[:160])
             sottoquery, info = self.riserva(domanda)
         tempo_query = round(time.time() - inizio, 2)
-        risultati, tempo_qmd = self.qmd(sottoquery)
+        risultati, tempo_qmd = self.qmd(sottoquery, domanda=domanda)
         articoli, fonti = self.classifica(risultati)
         voci = self.passaggi(articoli, fonti)
         return {

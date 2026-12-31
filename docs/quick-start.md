@@ -11,7 +11,20 @@
 
 ## Add semantic search and chat
 
-Use Node.js 22 or later and [QMD](https://github.com/tobi/qmd) (tested with 2.9). Check `node --version` and `qmd --version`. If QMD is missing, the setup guide uses `npm install -g @tobilu/qmd`.
+The map and title filter work without Node.js or QMD. For semantic search and chat, check **Node.js and npm** first.
+
+1. Open PowerShell on Windows or a terminal on macOS/Linux. Run `node --version`. If it reports v22 or later, skip to step 3.
+2. **If the command is not found or the version is older**, go to the [official Node.js download page](https://nodejs.org/en/download) and select an **LTS** release (22 or later, e.g. 24 LTS). On Windows, choose your PC’s architecture (x64 for most Intel and AMD PCs), download **Windows Installer (.msi)** and run it with the default options, including npm. On macOS or Linux, follow the instructions for your system on the same page. Close and reopen your terminal.
+3. Run `node --version` and then `npm.cmd --version` on Windows (`npm --version` on macOS/Linux). Continue only if both print version numbers and Node.js is at least v22.
+
+**[QMD](https://github.com/tobi/qmd)** (tested with 2.9). In Windows PowerShell, check `qmd.cmd --version`. If the command is not found, install QMD and verify it:
+
+```powershell
+npm.cmd install -g @tobilu/qmd
+qmd.cmd --version
+```
+
+If PowerShell blocks `npm.ps1`, use `npm.cmd` as shown above. No execution policy change is needed. Use `qmd.cmd` instead of `qmd` below. On macOS/Linux, check `qmd --version` and install with `npm install -g @tobilu/qmd` if missing.
 
 **For a fresh QMD setup only.** Replace `PATH_TO_COPY` with the full path of the copied folder. `qmd update` reads all registered collections; embedding may download models, process other collections and take time on a CPU. If you already run QMD, check `qmd status` first. Do not duplicate a collection or start a second server.
 
@@ -44,7 +57,20 @@ Try a search for `gravity`. Before using **Ask**, check the model, fallback prov
 
 ### Ricerca semantica e chat
 
-Controlla `node --version` (22 o superiore) e `qmd --version` (prova con 2.9). Se manca QMD, la procedura guidata usa `npm install -g @tobilu/qmd`.
+La mappa e il filtro per titolo funzionano anche senza Node.js e QMD. Per la ricerca semantica e la chat, verifica prima **Node.js e npm**.
+
+1. Apri PowerShell su Windows o il terminale su macOS/Linux. Esegui `node --version`. Se compare v22 o una versione successiva, passa al punto 3.
+2. **Se il comando non viene riconosciuto o la versione è precedente**, apri la [pagina ufficiale di Node.js](https://nodejs.org/en/download) e scegli una versione **LTS** dalla 22 in poi, per esempio 24 LTS. Su Windows scegli l’architettura del PC (x64 per la maggior parte dei PC Intel e AMD), scarica **Windows Installer (.msi)** e avvialo mantenendo le opzioni predefinite, incluso npm. Su macOS o Linux segui le istruzioni per il tuo sistema nella stessa pagina. Chiudi e riapri il terminale.
+3. Esegui `node --version` e poi `npm.cmd --version` su Windows (`npm --version` su macOS/Linux). Prosegui solo se entrambi mostrano un numero di versione e Node.js è almeno alla v22.
+
+**[QMD](https://github.com/tobi/qmd)** (provato con la versione 2.9). In PowerShell su Windows esegui `qmd.cmd --version`. Se il comando non viene riconosciuto, installa QMD e verifica la versione:
+
+```powershell
+npm.cmd install -g @tobilu/qmd
+qmd.cmd --version
+```
+
+Se PowerShell blocca `npm.ps1`, usa `npm.cmd` come mostrato sopra. Non serve cambiare i criteri di esecuzione. Nei comandi successivi usa `qmd.cmd` al posto di `qmd`. Su macOS/Linux verifica con `qmd --version` e, se manca, installa con `npm install -g @tobilu/qmd`.
 
 **Solo con un nuovo ambiente QMD**, esegui i quattro comandi della [sezione inglese](#add-semantic-search-and-chat), sostituendo `PATH_TO_COPY` con il percorso completo della copia. `qmd update` rilegge tutte le raccolte registrate; il calcolo dei vettori può scaricare modelli, coinvolgere altre raccolte e richiedere tempo sulla CPU. Se usi già QMD, controlla prima `qmd status`. Non duplicare la raccolta né avviare un secondo server.
 

@@ -191,11 +191,25 @@ with tempfile.TemporaryDirectory() as cartella:
     def qmd_finto(url, corpo=None, intestazioni=None, timeout=30):
         if not corpo or not corpo.get("searches"):
             return {"results": []}
+        corpi_qmd.append(corpo)
         return {"results": [{"file": "wiki/g1/alfa.md", "title": "Alfa", "snippet": "snip alfa", "line": 3},
                             {"file": "wiki/g1/beta.md", "title": "Beta", "snippet": "snip beta", "line": 1}]}
 
+    corpi_qmd = []
     modulo_api._http = qmd_finto
     try:
+        # La domanda originale va sempre fra le sotto-query vettoriali: il costruttore puo' tradurla e
+        # il modello di embedding puo' capire solo l'inglese (Bosgame, 31/12/2026: "maree" dava zero).
+        esito = api.cerca("che cosa dice alfa?")
+        voci = corpi_qmd[-1]["searches"] if corpi_qmd else []
+        controllo("ricerca: la domanda originale e' una ricerca vettoriale accanto a quelle del costruttore",
+                  esito.get("ok") and {"type": "vec", "query": "che cosa dice alfa?"} in voci
+                  and any(v["query"] == "effetto ELIZA test di Turing" for v in voci), f"| {voci}")
+        voci_chat = []
+        api.prepara_chat("che cosa dice alfa?")
+        voci_chat = corpi_qmd[-1]["searches"]
+        controllo("chat: la domanda originale e' fra le sotto-query vettoriali anche nel recupero della chat",
+                  {"type": "vec", "query": "che cosa dice alfa?"} in voci_chat, f"| {voci_chat}")
         flusso = eventi(list(nucleo.pagina.eventi_chat(api, "che cosa dice alfa?", 300)))
         nomi = [n for n, _ in flusso]
         controllo("chat: passaggi prima, pezzi poi, fine alla fine", nomi[0] == "passaggi" and "pezzo" in nomi and nomi[-1] == "fine", f"| {nomi}")
