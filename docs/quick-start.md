@@ -26,6 +26,15 @@ qmd.cmd --version
 
 If PowerShell blocks `npm.ps1`, use `npm.cmd` as shown above. No execution policy change is needed. Use `qmd.cmd` instead of `qmd` below. On macOS/Linux, check `qmd --version` and install with `npm install -g @tobilu/qmd` if missing.
 
+**Windows: two prerequisites seen on a fresh PC.** QMD's embedding engine (`node-llama-cpp`) needs the **Microsoft Visual C++ 2015-2022 Redistributable (x64)**, which a new PC may not have. Without it, `npm install` tries to compile from source (errors like `Git is not installed`, `spawn git ENOENT`) and `qmd embed` fails with `Failed to load a prebuilt binary` or `The specified module could not be found`. Install [vc_redist.x64.exe from Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) (default options), then in the same PowerShell window set:
+
+```powershell
+$env:NODE_LLAMA_CPP_GPU = "false"
+$env:NODE_LLAMA_CPP_SKIP_DOWNLOAD = "true"
+```
+
+before `npm.cmd install -g @tobilu/qmd`, and `$env:QMD_FORCE_CPU = "1"` before `qmd.cmd embed` and `qmd.cmd mcp --http` to run on the CPU. These settings last only in that window.
+
 **For a fresh QMD setup only.** Replace `PATH_TO_COPY` with the full path of the copied folder. `qmd update` reads all registered collections; embedding may download models, process other collections and take time on a CPU. If you already run QMD, check `qmd status` first. Do not duplicate a collection or start a second server.
 
 ```sh
@@ -71,6 +80,15 @@ qmd.cmd --version
 ```
 
 Se PowerShell blocca `npm.ps1`, usa `npm.cmd` come mostrato sopra. Non serve cambiare i criteri di esecuzione. Nei comandi successivi usa `qmd.cmd` al posto di `qmd`. Su macOS/Linux verifica con `qmd --version` e, se manca, installa con `npm install -g @tobilu/qmd`.
+
+**Windows: due prerequisiti visti su un PC nuovo.** Il motore degli embedding di QMD (`node-llama-cpp`) richiede **Microsoft Visual C++ 2015-2022 Redistributable (x64)**, che su un PC nuovo può mancare. Senza, `npm install` prova a compilare dai sorgenti (errori come `Git is not installed`, `spawn git ENOENT`) e `qmd embed` fallisce con `Failed to load a prebuilt binary` oppure `The specified module could not be found`. Installa [vc_redist.x64.exe dal sito Microsoft](https://learn.microsoft.com/it-it/cpp/windows/latest-supported-vc-redist?view=msvc-170) (opzioni predefinite), poi nella stessa finestra PowerShell imposta:
+
+```powershell
+$env:NODE_LLAMA_CPP_GPU = "false"
+$env:NODE_LLAMA_CPP_SKIP_DOWNLOAD = "true"
+```
+
+prima di `npm.cmd install -g @tobilu/qmd`, e `$env:QMD_FORCE_CPU = "1"` prima di `qmd.cmd embed` e di `qmd.cmd mcp --http` per usare la CPU. Queste impostazioni valgono solo in quella finestra.
 
 **Solo con un nuovo ambiente QMD**, esegui i quattro comandi della [sezione inglese](#add-semantic-search-and-chat), sostituendo `PATH_TO_COPY` con il percorso completo della copia. `qmd update` rilegge tutte le raccolte registrate; il calcolo dei vettori può scaricare modelli, coinvolgere altre raccolte e richiedere tempo sulla CPU. Se usi già QMD, controlla prima `qmd status`. Non duplicare la raccolta né avviare un secondo server.
 

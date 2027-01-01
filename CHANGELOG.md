@@ -20,6 +20,9 @@ First public preview, targeting 0.1.0. No release date has been set.
 - The map footer now warns that chat can send excerpts to a model provider.
 - Plugin descriptions are in English and the dashboard manifest reports version 0.1.0.
 - The quick start names the expected installer warning, the activation state after installation, the demo folder path and how to reload the configuration after editing the TOML file.
+- Semantic search always sends the original question to QMD as a vector search, next to the model-built sub-queries: a translation of the question can return nothing when the embedding model only understands English.
+- The author link in the page footer opens in the system browser from Desktop, where a plain `target="_blank"` link inside the sandboxed page was silent.
+- The quick start documents the Windows prerequisites seen on a fresh PC: the Visual C++ Redistributable needed by QMD's embedding engine and the environment variables that keep `node-llama-cpp` on the prebuilt CPU binary.
 
 ### Known limits
 
