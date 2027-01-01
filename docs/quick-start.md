@@ -5,8 +5,9 @@
 ## Start with the map
 
 1. With Hermes Agent installed (tested on Windows with Hermes Desktop 1.0.8 and Hermes Agent 1.1.2), run `hermes plugins install rosariomoscato/costellazione`. This installs a community plugin: the warning *custom (unreviewed) source* is expected. Review the source and any prompts, and answer **y** to *Enable 'costellazione' now?*. If the scanner blocks installation, stop and check the report.
-2. In Desktop, open **Agents → Hermes → Plugins**. If you enabled the plugin during installation, the backend and the separate Desktop entry are already on; otherwise turn both on. Open **Costellazione** from the left sidebar (or **Search** → *Costellazione: open the page*), then **Status**, on the same device as your notes.
-3. Copy `plugins/costellazione/demo/astronomy` from your Hermes data directory (`%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` on Windows, `~/.hermes/plugins/costellazione/demo/astronomy` on Linux) into a writable folder outside the plugin. If you already have notes configured, try the demo on a separate Hermes installation, not on a second profile of the same gateway: with Hermes Desktop 1.0.8 and gateway 1.1.2 the plugin has been seen to read the default profile's configuration from there. Select **Open an existing Second Brain → Save folder** with the copy as the root. For an existing archive, select the parent of `raw/` and `wiki/`.
+2. In **Agents → Hermes → Plugins**, check that the agent plugin is on. Also check **Hermes Market → Costellazione → On** if the sidebar entry is missing.
+3. On a fresh local installation, open **Costellazione → Try with sample data**. This opens a writable copy of the [astronomy notes](demo/astronomy) in your Hermes data directory without creating an index. See **Status** for its path. For your notes instead, use **Status → Open an existing Second Brain → Save folder**. Select the Markdown folder or the parent of `raw/` and `wiki/`. If already configured, try the demo on a separate installation, not another profile on the same gateway.
+
 4. Open the map. With the demo and no semantic index, expect **9 articles and 11 links**. Search for `Tides`, open it and click **Orbits and Gravity**. No model call is needed for this title filter.
 
 ## Add semantic search and chat
@@ -26,7 +27,7 @@ qmd.cmd --version
 
 If PowerShell blocks `npm.ps1`, use `npm.cmd` as shown above. No execution policy change is needed. Use `qmd.cmd` instead of `qmd` below. On macOS/Linux, check `qmd --version` and install with `npm install -g @tobilu/qmd` if missing.
 
-**Windows: two prerequisites seen on a fresh PC.** QMD's embedding engine (`node-llama-cpp`) needs the **Microsoft Visual C++ 2015-2022 Redistributable (x64)**, which a new PC may not have. Without it, `npm install` tries to compile from source (errors like `Git is not installed`, `spawn git ENOENT`) and `qmd embed` fails with `Failed to load a prebuilt binary` or `The specified module could not be found`. Install [vc_redist.x64.exe from Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) (default options), then in the same PowerShell window set:
+**Windows x64 troubleshooting.** If `qmd.cmd embed` reports `Failed to load a prebuilt binary` or a missing module, check the [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170). Install it if missing and retry. Separately, if installation attempts a source build (`spawn git ENOENT`), this CPU workaround worked on our test PC. Set these variables:
 
 ```powershell
 $env:NODE_LLAMA_CPP_GPU = "false"
@@ -35,23 +36,28 @@ $env:NODE_LLAMA_CPP_SKIP_DOWNLOAD = "true"
 
 before `npm.cmd install -g @tobilu/qmd`, and `$env:QMD_FORCE_CPU = "1"` before `qmd.cmd embed` and `qmd.cmd mcp --http` to run on the CPU. These settings last only in that window.
 
-**For a fresh QMD setup only.** Replace `PATH_TO_COPY` with the full path of the copied folder. `qmd update` reads all registered collections; embedding may download models, process other collections and take time on a CPU. If you already run QMD, check `qmd status` first. Do not duplicate a collection or start a second server.
+**Fresh QMD setup only.** Stop if collections or a server already exist. Update reads all collections. Embedding may download models. On Windows run one line at a time; enter the path from **Status** without quotes. Stop on errors. Expect `Tides` before starting the server.
+
+```powershell
+qmd.cmd collection list
+$demo = Read-Host "Astronomy folder / Cartella astronomy"
+if (Test-Path -LiteralPath $demo -PathType Container) { qmd.cmd collection add "$demo" --name astronomy }
+qmd.cmd update
+qmd.cmd embed -c astronomy
+qmd.cmd vsearch "What causes the sea level to rise and fall?" -c astronomy -n 3
+qmd.cmd mcp --http
+```
+
+On macOS/Linux, replace `PATH_TO_COPY` with the path from Status:
 
 ```sh
 qmd collection add "PATH_TO_COPY" --name astronomy
 qmd update
-qmd embed
+qmd embed -c astronomy
 qmd mcp --http
 ```
 
-Leave the server running. In `costellazione.toml` in your Hermes data directory (created when you saved the folder), add the two keys below (edit them if the file already has them). Keep `cartella` pointed at the copy.
-
-```toml
-collezione = "astronomy"
-qmd_url = "http://localhost:8181/query"
-```
-
-Restart Hermes (quit Desktop and open it again) to reload the configuration; the agent tools keep the previous configuration until then. On versions that still provide the legacy web dashboard, `hermes dashboard` also reloads the tab's configuration: open the **Costellazione** tab under **Plugins** and click **Rileggi la configurazione** (that dashboard is in Italian). In Desktop, **Status → Refresh** only re-reads the status and does not reload the file. A grey indicator means the state is unknown, not necessarily that the index is missing. Check the collection name, path and server before rebuilding. A green indicator does not detect every edit on disk.
+Keep the server running. In **Status → QMD collection** verify `astronomy` and use **Save collection** if needed. The default `http://localhost:8181/query` needs no TOML edit. Restart the Hermes gateway before using agent tools with changed settings. Refresh only reads current status.
 
 Try a search for `gravity`. Before using **Ask**, check the model, fallback providers and costs in Hermes. Try “What causes tides?” and open a citation. If references point to another collection, stop and check the configuration.
 
@@ -60,8 +66,9 @@ Try a search for `gravity`. Before using **Ask**, check the model, fallback prov
 [Panoramica](../README.it.md) · [Configurazione e test](tecnica.it.md)
 
 1. Con Hermes Agent installato (prova su Windows con Hermes Desktop 1.0.8 e Hermes Agent 1.1.2), esegui `hermes plugins install rosariomoscato/costellazione`. È un plugin della comunità: l’avviso «custom (unreviewed) source» è atteso. Leggi il codice e gli avvisi e rispondi **y** a «Enable 'costellazione' now?». Se lo scanner blocca l’installazione, fermati e controlla il rapporto.
-2. In **Agents → Hermes → Plugins**, se hai attivato il plugin durante l’installazione il backend e la voce Desktop separata sono già attivi; altrimenti attivali entrambi. Apri **Costellazione** dalla barra laterale a sinistra (oppure **Search** → «Costellazione: apri la pagina») e vai su **Stato**, sul dispositivo delle note.
-3. Copia `plugins/costellazione/demo/astronomy` dalla cartella dei dati di Hermes (`%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` su Windows, `~/.hermes/plugins/costellazione/demo/astronomy` su Linux) in una posizione scrivibile esterna al plugin. Se hai già un archivio configurato, prova la demo su un’installazione Hermes separata, non su un secondo profilo dello stesso gateway: con Hermes Desktop 1.0.8 e gateway 1.1.2 da lì il plugin è risultato capace di leggere la configurazione del profilo predefinito. Scegli **Apri un Second Brain esistente**, seleziona la copia e premi **Salva cartella**. Per un archivio esistente seleziona la cartella che contiene `raw/` e `wiki/`.
+2. In **Agents → Hermes → Plugins** verifica che il plugin dell’agente sia attivo. Se manca la voce laterale, controlla anche **Hermes Market → Costellazione → On**.
+3. Su un’installazione locale nuova apri **Costellazione → Prova con i dati dimostrativi**. La mappa usa una copia scrivibile delle [note di astronomia](demo/astronomy) nella cartella dati di Hermes, senza creare un indice. Il percorso è in **Stato**. Per le tue note usa invece **Stato → Apri un Second Brain esistente → Salva cartella**. Scegli la cartella Markdown o quella che contiene `raw/` e `wiki/`. Se hai già un archivio configurato, prova la demo su un’installazione separata, non su un altro profilo dello stesso gateway.
+
 4. Apri la mappa. Senza indice semantico, la demo mostra **9 articoli e 11 collegamenti**. Cerca `Tides`, apri la nota e segui **Orbits and Gravity**. Il filtro per titolo non richiede chiamate al modello.
 
 ### Ricerca semantica e chat
@@ -81,7 +88,7 @@ qmd.cmd --version
 
 Se PowerShell blocca `npm.ps1`, usa `npm.cmd` come mostrato sopra. Non serve cambiare i criteri di esecuzione. Nei comandi successivi usa `qmd.cmd` al posto di `qmd`. Su macOS/Linux verifica con `qmd --version` e, se manca, installa con `npm install -g @tobilu/qmd`.
 
-**Windows: due prerequisiti visti su un PC nuovo.** Il motore degli embedding di QMD (`node-llama-cpp`) richiede **Microsoft Visual C++ 2015-2022 Redistributable (x64)**, che su un PC nuovo può mancare. Senza, `npm install` prova a compilare dai sorgenti (errori come `Git is not installed`, `spawn git ENOENT`) e `qmd embed` fallisce con `Failed to load a prebuilt binary` oppure `The specified module could not be found`. Installa [vc_redist.x64.exe dal sito Microsoft](https://learn.microsoft.com/it-it/cpp/windows/latest-supported-vc-redist?view=msvc-170) (opzioni predefinite), poi nella stessa finestra PowerShell imposta:
+**Problemi su Windows x64.** Se `qmd.cmd embed` segnala `Failed to load a prebuilt binary` o un modulo mancante, verifica il [Microsoft Visual C++ v14 Redistributable x64](https://learn.microsoft.com/it-it/cpp/windows/latest-supported-vc-redist?view=msvc-170). Se manca, installalo e riprova. Se invece l’installazione tenta di compilare dai sorgenti (`spawn git ENOENT`), sul PC di prova ha funzionato questa alternativa CPU. Imposta queste variabili:
 
 ```powershell
 $env:NODE_LLAMA_CPP_GPU = "false"
@@ -90,8 +97,20 @@ $env:NODE_LLAMA_CPP_SKIP_DOWNLOAD = "true"
 
 prima di `npm.cmd install -g @tobilu/qmd`, e `$env:QMD_FORCE_CPU = "1"` prima di `qmd.cmd embed` e di `qmd.cmd mcp --http` per usare la CPU. Queste impostazioni valgono solo in quella finestra.
 
-**Solo con un nuovo ambiente QMD**, esegui i quattro comandi della [sezione inglese](#add-semantic-search-and-chat), sostituendo `PATH_TO_COPY` con il percorso completo della copia. `qmd update` rilegge tutte le raccolte registrate; il calcolo dei vettori può scaricare modelli, coinvolgere altre raccolte e richiedere tempo sulla CPU. Se usi già QMD, controlla prima `qmd status`. Non duplicare la raccolta né avviare un secondo server.
+**Solo per un ambiente QMD nuovo.** Fermati se esistono già raccolte o un server. `update` rilegge tutte le raccolte. Gli embedding possono scaricare modelli. Su Windows esegui una riga alla volta e inserisci il percorso da **Stato** senza virgolette. Fermati in caso di errore. Prima di avviare il server verifica che compaia `Tides`.
 
-Lascia il server attivo. Nel file `costellazione.toml` della cartella dei dati di Hermes (creato quando hai salvato la cartella) aggiungi le due chiavi mostrate sopra, o modificale se il file le contiene già. Mantieni `cartella` sulla copia. Per rileggere la configurazione riavvia Hermes (chiudi Desktop e riaprilo): gli strumenti dell’agente tengono la configurazione precedente fino al riavvio. Se la tua versione offre ancora la dashboard web classica, anche `hermes dashboard` rilegge la configurazione della scheda: apri la scheda **Costellazione** sotto **Plugins** e premi **Rileggi la configurazione**. In Desktop, **Stato → Aggiorna** rilegge solo lo stato, non il file. Il grigio indica dati insufficienti: controlla raccolta, percorso e servizio prima di ricostruire l’indice. Il verde non rileva tutte le modifiche su disco.
+```powershell
+qmd.cmd collection list
+$demo = Read-Host "Astronomy folder / Cartella astronomy"
+if (Test-Path -LiteralPath $demo -PathType Container) { qmd.cmd collection add "$demo" --name astronomy }
+qmd.cmd update
+qmd.cmd embed -c astronomy
+qmd.cmd vsearch "What causes the sea level to rise and fall?" -c astronomy -n 3
+qmd.cmd mcp --http
+```
+
+Per macOS/Linux usa il blocco `sh` della [sezione inglese](#add-semantic-search-and-chat), sostituendo `PATH_TO_COPY` con il percorso riportato in Stato.
+
+Lascia il server attivo. In **Stato → Raccolta QMD** verifica `astronomy` e, se necessario, premi **Salva raccolta**. Con l’indirizzo predefinito `http://localhost:8181/query` non serve modificare il TOML. Prima di usare le nuove impostazioni negli strumenti dell’agente riavvia il gateway Hermes. Aggiorna legge solo lo stato corrente.
 
 Cerca `gravity`. Prima di usare **Chiedi**, verifica modello, provider di riserva e costi in Hermes. Prova «Da cosa dipendono le maree?» e apri una citazione. Se rimanda a un’altra raccolta, fermati e controlla la configurazione.

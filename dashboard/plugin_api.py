@@ -51,6 +51,56 @@ class Ragionamento(BaseModel):
     ragionamento: str = ""   # "none" = Veloce; "" = l'impostazione di Hermes (Ragionata)
 
 
+def _primo_avvio(api):
+    return (not getattr(api.configurazione, 'cartella', None)
+            and not os.environ.get('COSTELLAZIONE_RADICE')
+            and not os.path.lexists(_file_configurazione())
+            and not os.path.lexists(api.radice))
+
+
+@router.post("/impostazioni/demo")
+def prova_demo():
+    """Solo una nuova installazione locale. Nessuna destinazione fornita dal client."""
+    global _NUCLEO_API
+    import json
+    import tempfile
+    import shutil
+
+    with _PAGINA_SERRATURA, _MAPPA_SERRATURA:
+        if _MAPPA['stato'] == 'in_corso' or not _primo_avvio(_api_nucleo()):
+            return dict(ok=False, errore='Demo non disponibile / Demo unavailable')
+        origine = QUI.parent / 'demo' / 'astronomy'
+        copia = None
+        try:
+            note = list(origine.glob('*/*.md'))
+            if not note or any(n.resolve().parent.parent != origine or not n.is_file() for n in note):
+                return dict(ok=False, errore='Demo incompleta / Incomplete sample data')
+            copia = Path(tempfile.mkdtemp(prefix='astronomy-', dir=_casa()))
+            for nota in note:
+                dest = copia / nota.relative_to(origine)
+                dest.parent.mkdir(exist_ok=True)
+                shutil.copyfile(nota, dest)
+            # Pubblica solo dopo la chiusura, senza sostituire un TOML creato nel frattempo.
+            with tempfile.TemporaryDirectory(dir=_casa(), ignore_cleanup_errors=True) as tmp:
+                pronto = Path(tmp) / 'demo.toml'
+                with pronto.open('x', encoding='utf-8') as f:
+                    f.write('cartella = ' + json.dumps(copia.as_posix(), ensure_ascii=False) + '\ncollezione = "astronomy"\n')
+                    f.flush()
+                    os.fsync(f.fileno())
+                if os.name == 'nt':
+                    pronto.rename(_file_configurazione())
+                else:
+                    os.link(pronto, _file_configurazione())
+        except OSError as exc:
+            if copia is not None:
+                shutil.rmtree(copia, ignore_errors=True)
+            return dict(ok=False, errore=str(exc))
+        _NUCLEO_API = None
+        _PAGINA.update(firma=None, html=None)
+        _MAPPA.update(stato='ferma', dati=None, errore=None, fatto=0, totale=0)
+        return dict(ok=True, cartella=str(copia))
+
+
 @router.get("/stato")
 def stato():
     api = _api_nucleo()
@@ -59,7 +109,8 @@ def stato():
         "ok": True, "versione": VERSIONE, "fase": "1", "modello_host": _ctx() is not None,
         "configurazione": {
             "cartella": str(api.radice), "sorgente": cfg.sorgente, "file": cfg.percorso,
-            "avvisi": cfg.avvisi,
+            "avvisi": cfg.avvisi, "primo_avvio": _primo_avvio(api),
+            "collezione": api.opzione("SB_QMD_COLLEZIONE"),
             "qmd_url": api.opzione("SB_QMD_URL"),
             "passaggi": api.opzione("SB_CHIEDI_PASSAGGI"),
             "max_token": api.opzione("SB_CHIEDI_MAX_TOKEN"),
@@ -612,8 +663,8 @@ def imposta_collezione(c: Collezione):
     global _NUCLEO_API
     import re
 
-    nome = re.sub(r"[^A-Za-z0-9_-]", "", c.collezione or "")[:40]
-    if not nome:
+    nome = c.collezione.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", nome):
         return {"ok": False, "errore": "nome della collezione non valido: lettere, numeri, - e _"}
     percorso = _nucleo().config.scrivi({"collezione": nome}, percorso=_file_configurazione())
     _NUCLEO_API = None
@@ -1144,6 +1195,8 @@ def pagina_integra():
     Include ``pagina_url`` (indirizzo della pagina statica esportata, o None) per il link nel browser."""
     try:
         api = _api_nucleo()
+        if _primo_avvio(api):
+            return {"ok": True, "primo_avvio": True}
         url = (api.valore("SB_PAGINA_URL", "") or "").strip() or None
         if not url:
             url = _pagina_url_dal_file()

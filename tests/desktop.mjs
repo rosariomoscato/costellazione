@@ -611,6 +611,23 @@ assert.equal(chiamate.length, primaEsterna)
 // Il selettore non scrive finché non viene confermata la cartella.
 let scelta = { ok: true, folder: null }
 ctx.files = { requestFolder: async () => scelta }
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, primo_avvio: true } :
+  { ...STATO, configurazione: { primo_avvio: true, cartella: 'predefinita' } }
+albero = vai(rendi(), 'Costellazione')
+premi(albero, 'Ricarica'); await tick(); smonta(); rendi(); await tick()
+assert.ok(testo(rendi()).includes('Prova con i dati dimostrativi'))
+risponde = async percorso => percorso === '/pagina/integra' ? { ok: true, html: HTML } :
+  percorso === '/stato' ? { ...STATO, configurazione: { ...STATO.configurazione, collezione: 'astronomy' } } : {ok:true,cartella:'demo'}
+premi(rendi(), 'Prova con i dati dimostrativi'); await tick()
+assert.ok(chiamate.some(c => c.percorso === '/impostazioni/demo'))
+smonta(); rendi(); await tick(); assert.ok(iframe(rendi()))
+vai(rendi(), 'Stato'); await tick()
+assert.equal(tab(rendi(), 'Prova con i dati dimostrativi'), null)
+const campoQmd = trova(rendi(), n => n.tipo === 'input' && n.props.defaultValue === 'astronomy')
+assert.ok(campoQmd)
+const formQmd = trova(rendi(), n => n.tipo === 'form')
+await formQmd.props.onSubmit({preventDefault(){}, currentTarget:{elements:{collezione:{value:'astro_2'}}}})
+assert.ok(chiamate.some(c => c.percorso === '/impostazioni/collezione' && c.opzioni.body.collezione === 'astro_2'))
 const primaScelta = chiamate.length
 premi(rendi(), 'Apri un Second Brain esistente'); await tick()
 assert.equal(chiamate.length, primaScelta)

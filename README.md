@@ -12,10 +12,11 @@
 hermes plugins install rosariomoscato/costellazione
 ```
 
-This is a **preview from GitHub**, not a catalog release. Review the source before enabling the plugin. The installer warns *custom (unreviewed) source*: expected for a community plugin. Answer **y** to *Enable 'costellazione' now?* to turn it on during installation. In Hermes Desktop, open **Agents → Hermes → Plugins**: the `costellazione` backend and the separate **Costellazione** entry near the bottom are already on; if you answered **N**, turn both on. In the web dashboard, look under **Plugins**.
+This is a **preview from GitHub**, not a catalog release. Review the source before enabling the plugin. The installer warns *custom (unreviewed) source*: expected for a community plugin. Answer **y** to *Enable 'costellazione' now?* to turn it on during installation. In **Agents → Hermes → Plugins**, check that the agent plugin is on. Also check **Hermes Market → Costellazione → On** if the sidebar entry is missing.
 
-1. Copy the [astronomy folder](demo/astronomy) from the installed plugin to a writable location, keeping its subfolders together. It is inside your Hermes data directory: `%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` on Windows, `~/.hermes/plugins/costellazione/demo/astronomy` on Linux.
-2. Open **Costellazione** from the left sidebar (or **Search** → *Costellazione: open the page*), go to **Status**, select **Open an existing Second Brain**, choose the copied folder and click **Save folder**. This changes the active folder, not the QMD collection. If you already have a library, try the demo on a separate Hermes installation, not on a second profile of the same gateway: with Hermes Desktop 1.0.8 and gateway 1.1.2 the plugin has been seen to read the default profile's configuration from there.
+1. On a fresh local installation, open **Costellazione → Try with sample data**. This opens a writable copy of the [astronomy notes](demo/astronomy) in your Hermes data directory without creating an index. See **Status** for its path.
+2. For your notes instead, use **Status → Open an existing Second Brain → Save folder**. Select the Markdown folder or the parent of `raw/` and `wiki/`. If already configured, try the demo on a separate installation, not another profile on the same gateway.
+
 3. Open the map, type `Tides` and select the result. Follow **Orbits and Gravity** to read the linked note in another folder.
 
 ![Tides open in the reading panel, with a link to Orbits and Gravity](docs/nota-aperta.png)

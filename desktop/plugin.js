@@ -58,7 +58,9 @@ const TESTI = {
       trasporto: 'ctx.rest non è disponibile in questa versione di Hermes Desktop', errore: 'errore sconosciuto' },
     spia: { good: 'Pronta', warn: 'Indice da aggiornare, in corso o vettori mancanti', bad: 'Errore', muted: 'Non configurata o stato ignoto' },
     nav: { etichetta: 'Costellazione' },
-    scelta: { apri: 'Apri un Second Brain esistente', nuovo: 'Crea un nuovo Second Brain',
+    scelta: { demo: 'Prova con i dati dimostrativi', benvenuto: 'Benvenuto in Costellazione. Prova la mappa con una copia locale delle note di astronomia oppure scegli la tua cartella Markdown. Non serve QMD.',
+      raccolta: 'Raccolta QMD', salvaNome: 'Salva raccolta', soloNome: 'Usa il nome di una raccolta esistente. Non crea né aggiorna l’indice.', salvata: 'Raccolta salvata.', nonSalvata: 'Raccolta non salvata',
+      apri: 'Apri un Second Brain esistente', nuovo: 'Crea un nuovo Second Brain',
       guida: 'Apri la cartella che contiene raw/ e wiki/, non una delle due. Va bene anche una raccolta Markdown.',
       importazione: 'Per creare, scegli le fonti (MD, TXT, DOCX; PDF con pdftotext o pypdf). Solo agente locale. Gli originali restano intatti.',
       destinazione: 'Scegli destinazione', crea: 'Crea archivio', attiva: 'Aggiungi a QMD e apri',
@@ -87,7 +89,7 @@ const TESTI = {
       aggiornatoIndiceFatto: 'Archivio aggiornato e indice di ricerca aggiornato: le schede nuove sono cercabili.',
       attesa: 'Operazione in corso…', salva: 'Salva cartella', annulla: 'Annulla',
       avviso: 'Conferma solo per un agente su questo dispositivo. La cartella cambia anche nella dashboard. L’indice QMD non cambia: verifica la collezione prima di cercare.',
-      errore: 'Cartella non salvata', fatto: 'Cartella salvata. Verifica la collezione QMD nella dashboard.' },
+      errore: 'Cartella non salvata', fatto: 'Cartella salvata. Verifica la raccolta QMD in Stato.' },
     palette: { apri: 'Costellazione: apri la pagina' },
     pagina: {
       titolo: 'Costellazione',
@@ -148,7 +150,9 @@ const TESTI = {
       trasporto: 'ctx.rest is unavailable in this version of Hermes Desktop', errore: 'unknown error' },
     spia: { good: 'Ready', warn: 'Index pending, updating or missing vectors', bad: 'Error', muted: 'Not configured or unknown status' },
     nav: { etichetta: 'Costellazione' },
-    scelta: { apri: 'Open an existing Second Brain', nuovo: 'Create a new Second Brain',
+    scelta: { demo: 'Try with sample data', benvenuto: 'Welcome to Costellazione. Explore the map with a local copy of the astronomy notes or choose your Markdown folder. No QMD required.',
+      raccolta: 'QMD collection', salvaNome: 'Save collection', soloNome: 'Use an existing collection name. This does not create or update the index.', salvata: 'Collection saved.', nonSalvata: 'Collection not saved',
+      apri: 'Open an existing Second Brain', nuovo: 'Create a new Second Brain',
       guida: 'Open the folder containing raw/ and wiki/, not either subfolder. A Markdown collection also works.',
       importazione: 'To create, select sources (MD, TXT, DOCX; PDF with pdftotext or pypdf). Local agent only. Originals stay intact.',
       destinazione: 'Choose destination', crea: 'Create archive', attiva: 'Add to QMD and open',
@@ -177,7 +181,7 @@ const TESTI = {
       aggiornatoIndiceFatto: 'Archive updated and search index updated: the new cards are searchable.',
       attesa: 'Working…', salva: 'Save folder', annulla: 'Cancel',
       avviso: 'Confirm only for an agent on this device. This also changes the dashboard folder. The QMD index is unchanged: check the collection before searching.',
-      errore: 'Folder not saved', fatto: 'Folder saved. Check the QMD collection in the dashboard.' },
+      errore: 'Folder not saved', fatto: 'Folder saved. Check the QMD collection in Status.' },
     palette: { apri: 'Costellazione: open the page' },
     pagina: {
       titolo: 'Costellazione',
@@ -325,6 +329,11 @@ async function leggiPagina(ctx) {
     if (risposta.ok !== true) {
       const perche = motivo(risposta)
       return fallisci({ chiave: 'pagina.errore.backend', dettaglio: perche })
+    }
+    if (risposta.primo_avvio === true) {
+      $mappa.set(INIZIALE_MAPPA())
+      $tab.set(TAB_STATO)
+      return
     }
     if (typeof risposta.html !== 'string' || !risposta.html) return fallisci({ chiave: 'mappa.nonDisponibile' })
     const paginaUrl = urlPagina(risposta.pagina_url)
@@ -525,7 +534,7 @@ async function aggiornaIndice(ctx, scelta, attuale) {
   guarda(900)      // un quarto d'ora al massimo
 }
 
-function Selettore({ ctx }) {
+function Selettore({ ctx, primo }) {
   const t = useTraduttore()
   const scelta = useValue($scelta)
   if (!ctx.files?.requestFolder || !ctx.rest) return null
@@ -588,13 +597,15 @@ function Selettore({ ctx }) {
           return
         }
         if (!r?.ok || !r.cartella) throw new Error(motivo(r))
-      } else await post('/impostazioni/cartella', { cartella: scelta.percorso })
+      } else if (azione === 'demo') await post('/impostazioni/demo', {})
+      else await post('/impostazioni/cartella', { cartella: scelta.percorso })
       if (!attuale()) return
       letturaPagina += 1
       $mappa.set(INIZIALE_MAPPA())
       indiceDaAggiornare = false
       $scelta.set({ fatto: azione === 'attiva' ? 'attivato' : 'fatto' })
       await leggiStato(ctx)
+      if (azione === 'demo' && $scelta.get().fatto) { $tab.set(TAB_COSTELLAZIONE); return }
       if ($tab.get() === TAB_COSTELLAZIONE && $scelta.get().fatto) void leggiPagina(ctx)
     } catch (e) {
       // da un rapporto di aggiornamento l'errore non lo cancella: la conferma resta e si può riprovare
@@ -637,6 +648,7 @@ function Selettore({ ctx }) {
     aggiornato ? jsx('p', { className: 'w-full', children: `${tr('nuove')}: ${aggiornato.nuove ?? 0} · ${tr('modificate')}: ${aggiornato.modificate ?? 0} (${aggiornato.manuali ?? 0} ${tr('daRivedere')}) · ${tr('temi')}: ${aggiornato.temi ?? 0}${aggiornato.modello ? ' · ' + aggiornato.modello : ''}` }) : null,
     jsx('p', { className: 'w-full text-sm', children: tr(niente ? 'nessuna' : scelta.indiceInCorso ? 'indiceInCorso' : ai ? 'consenso' : descrizione) }),
     !fase && !aggiornamento && !aggiornato ? jsx('p', { className: 'w-full text-sm', children: tr('importazione') }) : null,
+    primo && !fase && !aggiornamento && !aggiornato ? bottone('demo') : null,
     niente || aggiornato || scelta.indiceInCorso ? null : bottone(ai ? (aggiornamento ? 'inviaAggiorna' : 'invia') : fase || 'apri'),
     aggiornato?.gettone_indice && !scelta.indiceInCorso ? bottone(aggiornato.indice === 'attiva' ? 'attiva' : 'aggiornaIndice') : null,
     fase || aggiornamento || aggiornato
@@ -644,6 +656,34 @@ function Selettore({ ctx }) {
       : bottone('nuovo'),
     scelta.errore ? jsx('span', { role: 'alert', children: [scelta.titoloErrore === '' ? '' : tr(scelta.titoloErrore ?? 'errore'), scelta.chiave ? tr(scelta.chiave) : scelta.dettaglio].filter(Boolean).join(': ') }) : null,
     scelta.fatto ? jsx('span', { role: 'status', children: tr(scelta.fatto, scelta.secondi, scelta.vettori) }) : null
+  ] })
+}
+
+function Raccolta({ ctx, nome }) {
+  const t = useTraduttore()
+  const scelta = useValue($scelta)
+  const salva = async ev => {
+    ev.preventDefault()
+    if ($scelta.get().occupato) return
+    const collezione = ev.currentTarget.elements.collezione.value.trim()
+    const attesa = { occupato: true }
+    $scelta.set(attesa)
+    try {
+      const r = await ctx.rest('/impostazioni/collezione', { method: 'POST', body: { collezione } })
+      if (!r?.ok) throw new Error(motivo(r))
+      if ($scelta.get() !== attesa) return
+      $scelta.set({ fatto: 'salvata' })
+      await leggiStato(ctx)
+    } catch (e) {
+      if ($scelta.get() === attesa) $scelta.set({ errore: true, titoloErrore: 'nonSalvata', dettaglio: motivo(e) })
+    }
+  }
+  if (scelta.piano || scelta.archivio || scelta.percorso || scelta.fonti || scelta.aggiornato) return null
+  return jsxs('form', { onSubmit: salva, className: 'flex flex-wrap items-center gap-2 rounded-lg border p-3', children: [
+    jsxs('label', { children: [t('scelta.raccolta'), ' ', jsx('input', { name: 'collezione', required: true,
+      className: 'rounded border p-1', defaultValue: nome, maxLength: 40, pattern: '[A-Za-z0-9_\\-]{1,40}' }, nome)] }),
+    jsx('button', { type: 'submit', className: 'rounded border p-2', disabled: scelta.occupato, children: t('scelta.salvaNome') }),
+    jsx('small', { children: t('scelta.soloNome') })
   ] })
 }
 
@@ -683,7 +723,10 @@ function VistaStato({ ctx }) {
             ]
           })
         : null,
-      jsx(Selettore, { ctx }),
+      dati?.configurazione?.primo_avvio ? jsx('p', { className: 'text-base', children: t('scelta.benvenuto') }) : null,
+      jsx(Selettore, { ctx, primo: dati?.configurazione?.primo_avvio }),
+      dati?.configurazione?.collezione && !dati.configurazione.primo_avvio
+        ? jsx(Raccolta, { ctx, nome: dati.configurazione.collezione }) : null,
       corpo
     ]
   })

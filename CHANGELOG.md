@@ -24,6 +24,8 @@ First public preview, targeting 0.1.0. No release date has been set.
 - The author link in the page footer opens in the system browser from Desktop, where a plain `target="_blank"` link inside the sandboxed page was silent.
 - The quick start documents the Windows prerequisites seen on a fresh PC: the Visual C++ Redistributable needed by QMD's embedding engine and the environment variables that keep `node-llama-cpp` on the prebuilt CPU binary.
 
+- Desktop offers a first-run astronomy demo and an editable QMD collection name in Status. Neither action runs indexing.
+
 ### Known limits
 
 - Desktop returns a complete answer rather than streaming it. Desktop source downloads are limited to 4 MiB.

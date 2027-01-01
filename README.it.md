@@ -12,10 +12,11 @@
 hermes plugins install rosariomoscato/costellazione
 ```
 
-È un’**anteprima da GitHub**, non una release del catalogo. Esamina il codice prima di attivare il plugin. L’installer avverte «custom (unreviewed) source»: è atteso per un plugin della comunità. Rispondi **y** a «Enable 'costellazione' now?» per attivarlo durante l’installazione. In Hermes Desktop apri **Agents → Hermes → Plugins**: il backend `costellazione` e la voce separata **Costellazione** in fondo alla pagina sono già attivi; se hai risposto **N**, attivali entrambi. Nella dashboard web trovi la scheda sotto **Plugins**.
+È un’**anteprima da GitHub**, non una release del catalogo. Esamina il codice prima di attivare il plugin. L’installer avverte «custom (unreviewed) source»: è atteso per un plugin della comunità. Rispondi **y** a «Enable 'costellazione' now?» per attivarlo durante l’installazione. In **Agents → Hermes → Plugins** verifica che il plugin dell’agente sia attivo. Se manca la voce laterale, controlla anche **Hermes Market → Costellazione → On**.
 
-1. Copia la [cartella dimostrativa di astronomia](demo/astronomy) dal plugin installato in una posizione scrivibile, conservando le sottocartelle. Sta nella cartella dei dati di Hermes: `%LOCALAPPDATA%\hermes\plugins\costellazione\demo\astronomy` su Windows, `~/.hermes/plugins/costellazione/demo/astronomy` su Linux.
-2. Apri **Costellazione** dalla barra laterale a sinistra (oppure **Search** → «Costellazione: apri la pagina»), vai su **Stato**, scegli **Apri un Second Brain esistente**, seleziona la copia e premi **Salva cartella**. Cambi la cartella attiva, non la raccolta QMD. Se hai già un archivio, prova la demo su un’installazione Hermes separata, non su un secondo profilo dello stesso gateway: con Hermes Desktop 1.0.8 e gateway 1.1.2 da lì il plugin è risultato capace di leggere la configurazione del profilo predefinito.
+1. Su un’installazione locale nuova apri **Costellazione → Prova con i dati dimostrativi**. La mappa usa una copia scrivibile delle [note di astronomia](demo/astronomy) nella cartella dati di Hermes, senza creare un indice. Il percorso è in **Stato**.
+2. Per le tue note usa invece **Stato → Apri un Second Brain esistente → Salva cartella**. Scegli la cartella Markdown o quella che contiene `raw/` e `wiki/`. Se hai già un archivio configurato, prova la demo su un’installazione separata, non su un altro profilo dello stesso gateway.
+
 3. Apri la mappa, scrivi `Tides` e seleziona il risultato. Segui **Orbits and Gravity** per leggere la nota collegata in un’altra cartella.
 
 ![La nota Tides aperta con il collegamento a Orbits and Gravity](docs/nota-aperta.png)
