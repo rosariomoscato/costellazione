@@ -183,6 +183,8 @@ with tempfile.TemporaryDirectory() as cartella:
               bool(m_statica) and m_statica.group(1) == m.group(1))
     controllo("html: il comportamento predefinito resta con adattatore=True (ADATTATORE presente solo di default)",
               "authedFetch" in pagina and "authedFetch" not in statica)
+    controllo("link esterni: nella scheda di Desktop passano da SDK.apriEsterno (un <a target=_blank> nella sandbox e' muto)",
+              "SDK.apriEsterno(href)" in pagina and "/^https?:" in pagina and "SDK.apriEsterno" not in statica)
 
     # ----- il flusso della chat -----
     api.cliente = ClienteFinto()

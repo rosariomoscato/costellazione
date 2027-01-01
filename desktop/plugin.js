@@ -1036,6 +1036,24 @@ export default {
       window[BRIDGE] = {
         authedFetch,
         etichettaFile: () => t('pagina.scarica'),
+        // Un <a target="_blank"> nella pagina (iframe sandbox) e' muto in Hermes Desktop (visto il 23/12 e il
+        // 31/12: la firma in fondo non faceva nulla): i link esterni li apre il plugin con i mezzi dell'SDK.
+        async apriEsterno(url) {
+          let u
+          try { u = new URL(String(url)) } catch { return false }
+          if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+          try {
+            if (typeof openExternalLink === 'function') { openExternalLink(u.href); return true }
+            if (typeof ctx.openExternal === 'function') return (await ctx.openExternal(u.href)) !== false
+            if (typeof window !== 'undefined' && typeof window.open === 'function') {
+              window.open(u.href, '_blank', 'noopener')
+              return true
+            }
+          } catch {
+            return false
+          }
+          return false
+        },
         async scarica(url) {
           try {
             if (!url.startsWith(NAMESPACE + '/pagina/file?percorso=')) return t('pagina.errore.file')

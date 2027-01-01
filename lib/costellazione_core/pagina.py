@@ -318,7 +318,16 @@ ADATTATORE = """<style>
   };
   document.addEventListener("click", function (ev) {
     var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-    if (!a || (a.getAttribute("href") || "").indexOf(FILE) !== 0) return;
+    if (!a) return;
+    var href = a.getAttribute("href") || "";
+    // I link esterni (per esempio la firma in fondo) dentro la scheda di Desktop: un <a target="_blank">
+    // nell'iframe sandbox resta muto. Li apre il plugin con i mezzi dell'host (regola 8 del catalogo).
+    if (/^https?:\\/\\//i.test(href) && SDK.apriEsterno) {
+      ev.preventDefault();
+      SDK.apriEsterno(href);
+      return;
+    }
+    if (href.indexOf(FILE) !== 0) return;
     ev.preventDefault();
     if (window.__COST_BLOCCO && SDK.scarica) {
       if (a.dataset.scarico) return;

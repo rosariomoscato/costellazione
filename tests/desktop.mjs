@@ -594,6 +594,14 @@ try {
   URL.revokeObjectURL = urlOriginale
   globalThis.setTimeout = timerOriginale
 }
+// i link esterni della pagina (la firma in fondo): li apre il plugin, perche' nell'iframe sandbox un
+// <a target="_blank"> e' muto (visto sul Bosgame il 31/12)
+const primaFirma = apertiLink.length
+assert.equal(await bridge.apriEsterno('https://rosmoscato.xyz'), true)
+assert.equal(await bridge.apriEsterno('javascript:alert(1)'), false)
+assert.equal(await bridge.apriEsterno('nota.md'), false)
+assert.deepEqual(apertiLink.slice(primaFirma), ['https://rosmoscato.xyz/'],
+  'la firma va a openExternalLink; altri protocolli e percorsi relativi restano chiusi')
 const primaEsterna = chiamate.length
 // fuori dal namespace del plugin: rifiutato, senza chiamata
 r = await bridge.authedFetch('/api/sessions', {})
